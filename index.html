@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Board Game Live Tracker — Karak & Gloomhaven 2e</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Cinzel (display) & Inter (clean UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Cinzel', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#141210',
+            walnut: '#1f1b17',
+            cardbg: '#26211c',
+            parchment: '#e8dcc4',
+            parchmentDim: '#b8a88a',
+            gold: '#d4a24c',
+            goldGlow: '#f0c46c',
+            crimson: '#b83232',
+            emerald: '#2d7a53',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Subtle dark tabletop grain & custom scrollbar */
+    body {
+      background-color: #141210;
+      background-image:
+        radial-gradient(circle at 20% 0%, rgba(212, 162, 76, 0.08), transparent 40%),
+        radial-gradient(circle at 80% 100%, rgba(184, 50, 50, 0.06), transparent 45%);
+      color: #e8dcc4;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-display {
+      font-family: 'Cinzel', Georgia, serif;
+    }
+
+    .fantasy-card {
+      background: linear-gradient(160deg, #2b251f 0%, #201c18 100%);
+      border: 1px solid rgba(212, 162, 76, 0.25);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .leader-card {
+      border-color: rgba(240, 196, 108, 0.85) !important;
+      box-shadow: 0 0 0 1px rgba(240, 196, 108, 0.35), 0 10px 28px rgba(212, 162, 76, 0.2) !important;
+    }
+
+    .unconscious-card {
+      border-color: rgba(184, 50, 50, 0.75) !important;
+      background: linear-gradient(160deg, #2f1b1b 0%, #1d1414 100%) !important;
+    }
+
+    .active-turn-card {
+      border-color: rgba(240, 196, 108, 0.95) !important;
+      box-shadow: 0 0 0 2px rgba(240, 196, 108, 0.35), 0 10px 28px rgba(212, 162, 76, 0.22) !important;
+    }
+
+    /* Element Glow States */
+    .el-inert {
+      background: #1c1916;
+      border-color: rgba(232, 220, 196, 0.15);
+      opacity: 0.65;
+    }
+    .el-strong-fire { background: rgba(220, 68, 36, 0.28); border-color: #ff6b4a; box-shadow: 0 0 16px rgba(255, 107, 74, 0.45); }
+    .el-waning-fire { background: rgba(220, 68, 36, 0.12); border-color: rgba(255, 107, 74, 0.45); }
+
+    .el-strong-ice { background: rgba(56, 189, 248, 0.28); border-color: #7dd3fc; box-shadow: 0 0 16px rgba(125, 211, 252, 0.45); }
+    .el-waning-ice { background: rgba(56, 189, 248, 0.12); border-color: rgba(125, 211, 252, 0.45); }
+
+    .el-strong-air { background: rgba(148, 163, 184, 0.3); border-color: #e2e8f0; box-shadow: 0 0 16px rgba(226, 232, 240, 0.4); }
+    .el-waning-air { background: rgba(148, 163, 184, 0.12); border-color: rgba(226, 232, 240, 0.45); }
+
+    .el-strong-earth { background: rgba(101, 163, 13, 0.28); border-color: #a3e635; box-shadow: 0 0 16px rgba(163, 230, 53, 0.4); }
+    .el-waning-earth { background: rgba(101, 163, 13, 0.12); border-color: rgba(163, 230, 53, 0.45); }
+
+    .el-strong-light { background: rgba(250, 204, 21, 0.28); border-color: #fde047; box-shadow: 0 0 16px rgba(253, 224, 71, 0.45); }
+    .el-waning-light { background: rgba(250, 204, 21, 0.12); border-color: rgba(253, 224, 71, 0.45); }
+
+    .el-strong-dark { background: rgba(139, 92, 246, 0.3); border-color: #c4b5fd; box-shadow: 0 0 16px rgba(196, 181, 253, 0.45); }
+    .el-waning-dark { background: rgba(139, 92, 246, 0.12); border-color: rgba(196, 181, 253, 0.45); }
+
+    /* Smooth button press feedback */
+    button:active {
+      transform: scale(0.97);
+    }
+
+    /* Hide number input spinners */
+    input[type='number']::-webkit-inner-spin-button,
+    input[type='number']::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type='number'] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="font-sans min-h-screen antialiased pb-16">
+  <!-- Top Sticky Header & Tab Switcher -->
+  <header class="sticky top-0 z-30 bg-[#181512]/95 backdrop-blur-md border-b border-gold/25 shadow-lg">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl" aria-hidden="true">⚔️</span>
+        <div>
+          <h1 class="font-display text-lg sm:text-xl font-bold tracking-wide text-goldGlow leading-tight">
+            Board Game Live Tracker
+          </h1>
+          <p class="text-[11px] text-parchmentDim">Auto-saved to your browser • Tap-friendly</p>
+        </div>
+      </div>
+
+      <!-- Game Tabs -->
+      <div class="flex w-full sm:w-auto bg-[#12100e] p-1 rounded-xl border border-gold/20">
+        <button
+          id="tab-karak"
+          onclick="switchTab('karak')"
+          class="flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-lg font-display font-semibold text-sm sm:text-base transition-all"
+        >
+          🐉 Karak
+        </button>
+        <button
+          id="tab-gloomhaven"
+          onclick="switchTab('gloomhaven')"
+          class="flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-lg font-display font-semibold text-sm sm:text-base transition-all"
+        >
+          🛡️ Gloomhaven 2e
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+    <!-- ==================== KARAK TRACKER ==================== -->
+    <section id="view-karak" class="space-y-4">
+      <!-- Quick Turn Sequence Reminder (Collapsible) -->
+      <div class="fantasy-card rounded-2xl overflow-hidden">
+        <button
+          onclick="toggleKarakReminder()"
+          class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-white/5 transition-colors"
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-goldGlow text-lg">📜</span>
+            <span class="font-display font-semibold text-sm sm:text-base text-goldGlow">
+              Quick Turn Sequence Reminder
+            </span>
+          </div>
+          <span id="karak-reminder-chevron" class="text-parchmentDim text-xs font-semibold uppercase tracking-wider">
+            Hide ▲
+          </span>
+        </button>
+        <div id="karak-reminder-body" class="px-4 pb-4 pt-1 border-t border-gold/15 text-xs sm:text-sm text-parchment/90">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2">
+            <div class="bg-[#181512] rounded-xl p-3 border border-gold/15">
+              <div class="font-semibold text-gold mb-1">1. Up to 4 Moves</div>
+              <p class="text-parchmentDim">Move 1 adjacent tile per move or reveal a new room tile and draw 1 token from the bag.</p>
+            </div>
+            <div class="bg-[#181512] rounded-xl p-3 border border-gold/15">
+              <div class="font-semibold text-gold mb-1">2. Turn Ends Immediately On:</div>
+              <p class="text-parchmentDim">Fighting a monster, unlocking a chest, picking up gear, or healing at a Healing Fountain (HF).</p>
+            </div>
+            <div class="bg-[#181512] rounded-xl p-3 border border-gold/15">
+              <div class="font-semibold text-gold mb-1">3. Dragon & Healing Tips</div>
+              <p class="text-parchmentDim">HF heals all HP <strong>and</strong> lifts Karak's Curse. When Dragon dies, highest <strong>Treasure Points</strong> wins!</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Karak Controls Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button
+            onclick="addKarakPlayer()"
+            id="btn-add-karak-player"
+            class="px-4 py-2.5 rounded-xl bg-gold text-[#141210] font-semibold text-sm hover:bg-goldGlow transition-all shadow-md"
+          >
+            + Add Player
+          </button>
+          <span id="karak-player-count" class="text-xs text-parchmentDim px-2"></span>
+        </div>
+
+        <button
+          onclick="requestReset('karak')"
+          class="px-4 py-2.5 rounded-xl bg-[#2a1d1d] border border-crimson/50 text-red-200 font-medium text-sm hover:bg-crimson/30 transition-all"
+        >
+          Reset Karak Game
+        </button>
+      </div>
+
+      <!-- Player Cards Grid -->
+      <div id="karak-players-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== GLOOMHAVEN 2E TRACKER ==================== -->
+    <section id="view-gloomhaven" class="hidden space-y-4">
+      <!-- Top Row: Round Counter + Elemental Infusion Tracker -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Round Counter -->
+        <div class="fantasy-card rounded-2xl p-4 lg:col-span-4 flex flex-col justify-between gap-3">
+          <div class="flex items-center justify-between">
+            <span class="font-display font-semibold text-goldGlow text-base">Round Counter</span>
+            <button
+              onclick="resetGhRound()"
+              class="text-xs px-2.5 py-1 rounded-lg bg-[#181512] border border-gold/25 text-parchmentDim hover:text-parchment"
+            >
+              Reset
+            </button>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <button
+              onclick="changeGhRound(-1)"
+              class="w-14 h-14 rounded-xl bg-[#181512] border border-gold/30 text-2xl font-bold text-parchment hover:bg-white/10"
+              aria-label="Decrease round"
+            >
+              −
+            </button>
+            <div class="text-center">
+              <div class="text-[11px] uppercase tracking-widest text-parchmentDim">Round</div>
+              <div id="gh-round-display" class="font-display text-4xl font-extrabold text-goldGlow leading-none mt-1">
+                1
+              </div>
+            </div>
+            <button
+              onclick="changeGhRound(1)"
+              class="w-14 h-14 rounded-xl bg-gold text-[#141210] text-2xl font-bold hover:bg-goldGlow shadow-md"
+              aria-label="Increase round"
+            >
+              +
+            </button>
+          </div>
+          <p class="text-[11px] text-parchmentDim text-center">
+            Advancing a round automatically wanes Strong elements &amp; clears Waning elements.
+          </p>
+        </div>
+
+        <!-- Elemental Infusion Tracker -->
+        <div class="fantasy-card rounded-2xl p-4 lg:col-span-8 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-display font-semibold text-goldGlow text-base">Elemental Infusions</span>
+            <span class="text-[11px] text-parchmentDim">Tap to cycle: Inert → Strong → Waning</span>
+          </div>
+          <div id="gh-elements-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- Turn Order / Initiative Controls -->
+      <div class="fantasy-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-display font-semibold text-goldGlow text-base sm:text-lg">
+            Turn Order &amp; Initiative
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              onclick="sortGhByInitiative()"
+              class="px-3.5 py-2 rounded-xl bg-[#181512] border border-gold/40 text-goldGlow font-semibold text-xs sm:text-sm hover:bg-gold/15"
+            >
+              ⇅ Sort by Initiative
+            </button>
+            <button
+              onclick="stepGhActiveTurn(-1)"
+              class="px-3 py-2 rounded-xl bg-[#181512] border border-gold/25 text-parchment text-xs sm:text-sm hover:bg-white/10"
+              title="Previous turn"
+            >
+              ◀ Prev
+            </button>
+            <button
+              onclick="stepGhActiveTurn(1)"
+              class="px-3.5 py-2 rounded-xl bg-gold text-[#141210] font-semibold text-xs sm:text-sm hover:bg-goldGlow"
+            >
+              Next Turn ▶
+            </button>
+            <button
+              onclick="requestReset('gloomhaven')"
+              class="px-3.5 py-2 rounded-xl bg-[#2a1d1d] border border-crimson/50 text-red-200 font-medium text-xs sm:text-sm hover:bg-crimson/30"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Add Combatant Form -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
+          <input
+            id="gh-new-name"
+            type="text"
+            placeholder="Hero or Monster Group (e.g. Bruiser, Bandit Guards)"
+            class="sm:col-span-5 px-3.5 py-2.5 rounded-xl bg-[#181512] border border-gold/25 text-parchment placeholder-parchmentDim/60 text-sm focus:outline-none focus:border-goldGlow"
+          />
+          <select
+            id="gh-new-type"
+            class="sm:col-span-2 px-3 py-2.5 rounded-xl bg-[#181512] border border-gold/25 text-parchment text-sm focus:outline-none focus:border-goldGlow"
+          >
+            <option value="hero">Hero</option>
+            <option value="monster">Monster</option>
+          </select>
+          <input
+            id="gh-new-init"
+            type="number"
+            min="1"
+            max="99"
+            placeholder="Init (01-99)"
+            class="sm:col-span-2 px-3 py-2.5 rounded-xl bg-[#181512] border border-gold/25 text-parchment placeholder-parchmentDim/60 text-sm focus:outline-none focus:border-goldGlow"
+          />
+          <input
+            id="gh-new-maxhp"
+            type="number"
+            min="1"
+            max="99"
+            placeholder="Max HP"
+            class="sm:col-span-1 px-3 py-2.5 rounded-xl bg-[#181512] border border-gold/25 text-parchment placeholder-parchmentDim/60 text-sm focus:outline-none focus:border-goldGlow"
+          />
+          <button
+            onclick="addGhCombatant()"
+            class="sm:col-span-2 px-4 py-2.5 rounded-xl bg-emerald text-white font-semibold text-sm hover:brightness-110 transition-all"
+          >
+            + Add
+          </button>
+        </div>
+      </div>
+
+      <!-- Combatants List -->
+      <div id="gh-combatants-list" class="space-y-3"></div>
+
+      <!-- Scenario Log & Notes -->
+      <div class="fantasy-card rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <label for="gh-notes" class="font-display font-semibold text-goldGlow text-base">
+            Scenario Log &amp; Notes
+          </label>
+          <span class="text-[11px] text-parchmentDim">Auto-saved</span>
+        </div>
+        <textarea
+          id="gh-notes"
+          rows="4"
+          oninput="saveGhNotes(this.value)"
+          placeholder="Track battle goals, scenario special rules, looted chests, or door triggers here..."
+          class="w-full px-3.5 py-3 rounded-xl bg-[#181512] border border-gold/25 text-parchment placeholder-parchmentDim/55 text-sm focus:outline-none focus:border-goldGlow resize-y"
+        ></textarea>
+      </div>
+    </section>
+  </main>
+
+  <!-- Custom Confirmation Modal (replaces native confirm/alert) -->
+  <div
+    id="confirm-modal"
+    class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+  >
+    <div class="fantasy-card rounded-2xl max-w-sm w-full p-5 space-y-4 border-gold/40">
+      <h3 class="font-display text-lg font-bold text-goldGlow" id="confirm-title">Reset Game?</h3>
+      <p class="text-sm text-parchmentDim" id="confirm-message">
+        This will clear current progress for this tracker.
+      </p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          onclick="closeConfirmModal()"
+          class="px-4 py-2 rounded-xl bg-[#181512] border border-gold/25 text-parchment text-sm font-medium hover:bg-white/10"
+        >
+          Cancel
+        </button>
+        <button
+          onclick="executeConfirmedReset()"
+          class="px-4 py-2 rounded-xl bg-crimson text-white text-sm font-semibold hover:brightness-110"
+        >
+          Yes, Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-[#181512] border border-gold/40 text-goldGlow text-xs font-semibold shadow-xl opacity-0 transition-opacity duration-200"
+  ></div>
+
+  <script>
+    // ==================== CONSTANTS & DEFAULTS ====================
+    const STORAGE_KEY = 'board_game_live_tracker_v1';
+
+    const KARAK_HEROES = [
+      'Horan the Warrior',
+      'Aderyn the Thief',
+      'Argentus the Wizard',
+      'Taia the Oracle',
+      'Victorius the Swordsman',
+      'Lord Xanros the Warlock',
+    ];
+
+    const GH_ELEMENTS = [
+      { id: 'fire', label: 'Fire', icon: '🔥' },
+      { id: 'ice', label: 'Ice', icon: '❄️' },
+      { id: 'air', label: 'Air', icon: '💨' },
+      { id: 'earth', label: 'Earth', icon: '🌿' },
+      { id: 'light', label: 'Light', icon: '☀️' },
+      { id: 'dark', label: 'Dark', icon: '🌑' },
+    ];
+
+    const GH_CONDITIONS = [
+      { id: 'poison', label: 'Poison', color: 'bg-lime-900/60 border-lime-400 text-lime-200' },
+      { id: 'wound', label: 'Wound', color: 'bg-orange-900/60 border-orange-400 text-orange-200' },
+      { id: 'stun', label: 'Stun', color: 'bg-indigo-900/60 border-indigo-400 text-indigo-200' },
+      { id: 'immobilize', label: 'Immobilize', color: 'bg-red-900/60 border-red-400 text-red-200' },
+      { id: 'disarm', label: 'Disarm', color: 'bg-slate-700/70 border-slate-300 text-slate-100' },
+      { id: 'muddle', label: 'Muddle', color: 'bg-amber-900/60 border-amber-400 text-amber-200' },
+      { id: 'strengthen', label: 'Strengthen', color: 'bg-sky-900/60 border-sky-400 text-sky-200' },
+      { id: 'invisible', label: 'Invisible', color: 'bg-zinc-800/80 border-zinc-300 text-zinc-100' },
+      { id: 'regenerate', label: 'Regenerate', color: 'bg-emerald-900/60 border-emerald-400 text-emerald-200' },
+    ];
+
+    function getDefaultKarakState() {
+      return {
+        showReminder: true,
+        players: [
+          createKarakPlayer('Player 1', KARAK_HEROES[0]),
+          createKarakPlayer('Player 2', KARAK_HEROES[1]),
+        ],
+      };
+    }
+
+    function createKarakPlayer(name, hero) {
+      return {
+        id: 'kp_' + Math.random().toString(36).slice(2, 9),
+        name,
+        hero,
+        hp: [true, true, true, true, true], // true = healthy heart, false = skull
+        cursed: false,
+        weapon: 0,
+        keys: 0,
+        spells: [true, true, true], // true = ready, false = used
+        treasure: 0,
+      };
+    }
+
+    function getDefaultGhState() {
+      return {
+        round: 1,
+        activeIndex: 0,
+        elements: {
+          fire: 'inert',
+          ice: 'inert',
+          air: 'inert',
+          earth: 'inert',
+          light: 'inert',
+          dark: 'inert',
+        },
+        combatants: [
+          {
+            id: 'gh_1',
+            name: 'Bruiser',
+            type: 'hero',
+            initiative: 24,
+            hp: 10,
+            maxHp: 10,
+            conditions: [],
+          },
+          {
+            id: 'gh_2',
+            name: 'Bandit Guard',
+            type: 'monster',
+            initiative: 55,
+            hp: 5,
+            maxHp: 5,
+            conditions: [],
+          },
+        ],
+        notes: '',
+      };
+    }
+
+    function getDefaultState() {
+      return {
+        activeTab: 'karak',
+        karak: getDefaultKarakState(),
+        gloomhaven: getDefaultGhState(),
+      };
+    }
+
+    // ==================== STATE MANAGEMENT ====================
+    let state = loadState();
+    let pendingResetTarget = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        return {
+          ...getDefaultState(),
+          ...parsed,
+          karak: { ...getDefaultKarakState(), ...(parsed.karak || {}) },
+          gloomhaven: { ...getDefaultGhState(), ...(parsed.gloomhaven || {}) },
+        };
+      } catch (e) {
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage quota errors
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    // ==================== TAB SWITCHING ====================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      saveState();
+      renderTabs();
+    }
+
+    function renderTabs() {
+      const isKarak = state.activeTab === 'karak';
+      document.getElementById('view-karak').classList.toggle('hidden', !isKarak);
+      document.getElementById('view-gloomhaven').classList.toggle('hidden', isKarak);
+
+      const tabKarak = document.getElementById('tab-karak');
+      const tabGh = document.getElementById('tab-gloomhaven');
+
+      if (isKarak) {
+        tabKarak.className = 'flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-lg font-display font-semibold text-sm sm:text-base transition-all bg-gold text-[#141210] shadow-md';
+        tabGh.className = 'flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-lg font-display font-semibold text-sm sm:text-base transition-all text-parchmentDim hover:text-parchment';
+      } else {
+        tabGh.className = 'flex-1 sm:flex-none px-4 sm:flex-none px-4 sm:px-6 py-2.5 rounded-lg font-display font-semibold text-sm sm:text-base transition-all bg-gold text-[#141210] shadow-md';
+        tabKarak.className = 'flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-lg font-display font-semibold text-sm sm:text-base transition-all text-parchmentDim hover:text-parchment';
+      }
+    }
+
+    // ==================== RESET MODAL ====================
+    function requestReset(target) {
+      pendingResetTarget = target;
+      const modal = document.getElementById('confirm-modal');
+      const title = document.getElementById('confirm-title');
+      const msg = document.getElementById('confirm-message');
+
+      if (target === 'karak') {
+        title.textContent = 'Reset Karak Game?';
+        msg.textContent = 'This resets all HP, curses, weapons, keys, spells, and treasure points back to starting values.';
+      } else {
+        title.textContent = 'Reset Gloomhaven 2e?';
+        msg.textContent = 'This resets the round counter, elements, combatants, and notes.';
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      pendingResetTarget = null;
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+
+    function executeConfirmedReset() {
+      if (pendingResetTarget === 'karak') {
+        state.karak = getDefaultKarakState();
+        renderKarak();
+        showToast('Karak game reset');
+      } else if (pendingResetTarget === 'gloomhaven') {
+        state.gloomhaven = getDefaultGhState();
+        renderGloomhaven();
+        showToast('Gloomhaven 2e reset');
+      }
+      saveState();
+      closeConfirmModal();
+    }
+
+    // ==================== KARAK LOGIC & RENDER ====================
+    function toggleKarakReminder() {
+      state.karak.showReminder = !state.karak.showReminder;
+      saveState();
+      renderKarakReminder();
+    }
+
+    function renderKarakReminder() {
+      const body = document.getElementById('karak-reminder-body');
+      const chevron = document.getElementById('karak-reminder-chevron');
+      if (state.karak.showReminder) {
+        body.classList.remove('hidden');
+        chevron.textContent = 'Hide ▲';
+      } else {
+        body.classList.add('hidden');
+        chevron.textContent = 'Show ▼';
+      }
+    }
+
+    function addKarakPlayer() {
+      if (state.karak.players.length >= 6) return;
+      const idx = state.karak.players.length;
+      const hero = KARAK_HEROES[idx % KARAK_HEROES.length];
+      state.karak.players.push(createKarakPlayer(`Player ${idx + 1}`, hero));
+      saveState();
+      renderKarak();
+    }
+
+    function removeKarakPlayer(id) {
+      if (state.karak.players.length <= 1) {
+        showToast('Keep at least 1 player');
+        return;
+      }
+      state.karak.players = state.karak.players.filter((p) => p.id !== id);
+      saveState();
+      renderKarak();
+    }
+
+    function updateKarakName(id, value) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (p) {
+        p.name = value;
+        saveState();
+      }
+    }
+
+    function updateKarakHero(id, hero) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (p) {
+        p.hero = hero;
+        saveState();
+      }
+    }
+
+    function toggleKarakHp(id, index) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (!p) return;
+      p.hp[index] = !p.hp[index];
+      saveState();
+      renderKarak();
+    }
+
+    function toggleKarakCurse(id) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (!p) return;
+      p.cursed = !p.cursed;
+      saveState();
+      renderKarak();
+    }
+
+    function stepKarakWeapon(id, delta) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (!p) return;
+      p.weapon = Math.max(0, Math.min(6, p.weapon + delta));
+      saveState();
+      renderKarak();
+    }
+
+    function stepKarakKeys(id, delta) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (!p) return;
+      p.keys = Math.max(0, p.keys + delta);
+      saveState();
+      renderKarak();
+    }
+
+    function toggleKarakSpell(id, index) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (!p) return;
+      p.spells[index] = !p.spells[index];
+      saveState();
+      renderKarak();
+    }
+
+    function stepKarakTreasure(id, delta) {
+      const p = state.karak.players.find((x) => x.id === id);
+      if (!p) return;
+      p.treasure = Math.max(0, p.treasure + delta);
+      saveState();
+      renderKarak();
+    }
+
+    function renderKarak() {
+      renderKarakReminder();
+      const players = state.karak.players;
+      document.getElementById('karak-player-count').textContent = `${players.length} / 6 players`;
+      const addBtn = document.getElementById('btn-add-karak-player');
+      addBtn.disabled = players.length >= 6;
+      addBtn.classList.toggle('opacity-50', players.length >= 6);
+
+      // Determine leader(s) by highest treasure > 0
+      const maxTreasure = Math.max(...players.map((p) => p.treasure));
+
+      const grid = document.getElementById('karak-players-grid');
+      grid.innerHTML = players
+        .map((p) => {
+          const hpCount = p.hp.filter(Boolean).length;
+          const isUnconscious = hpCount === 0;
+          const isLeader = maxTreasure > 0 && p.treasure === maxTreasure;
+
+          const cardClasses = [
+            'fantasy-card rounded-2xl p-4 space-y-4 transition-all',
+            isUnconscious ? 'unconscious-card' : '',
+            isLeader && !isUnconscious ? 'leader-card' : '',
+          ].join(' ');
+
+          const heroOptions = KARAK_HEROES.map(
+            (h) => `<option value="${h}" ${h === p.hero ? 'selected' : ''}>${h}</option>`
+          ).join('');
+
+          const hpButtons = p.hp
+            .map(
+              (healthy, idx) => `
+              <button
+                onclick="toggleKarakHp('${p.id}', ${idx})"
+                class="flex-1 h-12 rounded-xl border text-xl flex items-center justify-center transition-all ${
+                  healthy
+                    ? 'bg-crimson/25 border-crimson/60 text-red-200 hover:bg-crimson/40'
+                    : 'bg-[#151210] border-white/15 text-parchmentDim hover:bg-white/10'
+                }"
+                title="Tap to toggle HP token"
+              >
+                ${healthy ? '❤️' : '💀'}
+              </button>`
+            )
+            .join('');
+
+          const spellButtons = p.spells
+            .map(
+              (ready, idx) => `
+              <button
+                onclick="toggleKarakSpell('${p.id}', ${idx})"
+                class="flex-1 h-10 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
+                  ready
+                    ? 'bg-indigo-900/40 border-indigo-400/70 text-indigo-200 hover:bg-indigo-900/60'
+                    : 'bg-[#151210] border-white/10 text-parchmentDim/50 line-through'
+                }"
+              >
+                ${ready ? '✨ Ready' : 'Used'}
+              </button>`
+            )
+            .join('');
+
+          return `
+          <div class="${cardClasses}">
+            <!-- Header: Name, Hero Select, Badges -->
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <input
+                  type="text"
+                  value="${escapeHtml(p.name)}"
+                  onchange="updateKarakName('${p.id}', this.value)"
+                  class="flex-1 min-w-0 bg-transparent font-display text-lg font-bold text-goldGlow border-b border-transparent focus:border-gold focus:outline-none pb-0.5"
+                />
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${
+                    isLeader
+                      ? `<span class="px-2 py-0.5 rounded-full bg-gold/20 border border-goldGlow text-goldGlow text-[10px] font-bold uppercase tracking-wider">👑 Leader</span>`
+                      : ''
+                  }
+                  <button
+                    onclick="removeKarakPlayer('${p.id}')"
+                    class="w-7 h-7 rounded-lg bg-[#181512] border border-white/10 text-parchmentDim hover:text-red-300 hover:border-crimson/50 text-xs"
+                    title="Remove player"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <select
+                onchange="updateKarakHero('${p.id}', this.value)"
+                class="w-full px-3 py-2 rounded-xl bg-[#181512] border border-gold/25 text-parchment text-sm focus:outline-none focus:border-goldGlow"
+              >
+                ${heroOptions}
+              </select>
+            </div>
+
+            <!-- Unconscious Warning -->
+            ${
+              isUnconscious
+                ? `<div class="px-3 py-2 rounded-xl bg-crimson/30 border border-crimson text-red-100 text-xs font-bold text-center uppercase tracking-wide">
+                    💀 Unconscious — Skip Next Turn
+                  </div>`
+                : ''
+            }
+
+            <!-- HP Tokens -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-parchmentDim font-medium">Health Points (tap to flip)</span>
+                <span class="font-bold ${hpCount === 0 ? 'text-red-300' : 'text-parchment'}">${hpCount} / 5 HP</span>
+              </div>
+              <div class="flex gap-1.5">${hpButtons}</div>
+            </div>
+
+            <!-- Karak's Curse Toggle -->
+            <button
+              onclick="toggleKarakCurse('${p.id}')"
+              class="w-full px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between transition-all ${
+                p.cursed
+                  ? 'bg-purple-950/70 border-purple-400 text-purple-100 shadow-[0_0_12px_rgba(168,85,247,0.35)]'
+                  : 'bg-[#181512] border-gold/15 text-parchmentDim hover:border-purple-400/50'
+              }"
+            >
+              <span>${p.cursed ? "🟣 Karak's Curse ACTIVE" : "Karak's Curse"}</span>
+              <span class="text-[11px] uppercase tracking-wider">
+                ${p.cursed ? 'Skills Disabled' : 'Clear'}
+              </span>
+            </button>
+
+            <!-- Weapon & Keys Steppers -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="bg-[#181512] rounded-xl p-2.5 border border-gold/15 flex flex-col items-center gap-1.5">
+                <span class="text-[11px] text-parchmentDim uppercase tracking-wider">Weapon Bonus</span>
+                <div class="flex items-center justify-between w-full">
+                  <button onclick="stepKarakWeapon('${p.id}', -1)" class="w-9 h-9 rounded-lg bg-[#26211c] border border-gold/25 text-lg font-bold hover:bg-white/10">−</button>
+                  <span class="font-display text-xl font-bold text-goldGlow">+${p.weapon}</span>
+                  <button onclick="stepKarakWeapon('${p.id}', 1)" class="w-9 h-9 rounded-lg bg-[#26211c] border border-gold/25 text-lg font-bold hover:bg-white/10">+</button>
+                </div>
+              </div>
+
+              <div class="bg-[#181512] rounded-xl p-2.5 border border-gold/15 flex flex-col items-center gap-1.5">
+                <span class="text-[11px] text-parchmentDim uppercase tracking-wider">🔑 Keys</span>
+                <div class="flex items-center justify-between w-full">
+                  <button onclick="stepKarakKeys('${p.id}', -1)" class="w-9 h-9 rounded-lg bg-[#26211c] border border-gold/25 text-lg font-bold hover:bg-white/10">−</button>
+                  <span class="font-display text-xl font-bold text-parchment">${p.keys}</span>
+                  <button onclick="stepKarakKeys('${p.id}', 1)" class="w-9 h-9 rounded-lg bg-[#26211c] border border-gold/25 text-lg font-bold hover:bg-white/10">+</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Spell Slots -->
+            <div class="space-y-1.5">
+              <div class="text-xs text-parchmentDim font-medium">Spell Slots</div>
+              <div class="flex gap-1.5">${spellButtons}</div>
+            </div>
+
+            <!-- Treasure Points -->
+            <div class="bg-[#181512] rounded-xl p-3 border border-gold/25 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-gold uppercase tracking-wider">💎 Treasure Points</span>
+                <span class="font-display text-2xl font-extrabold text-goldGlow">${p.treasure}</span>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                <button onclick="stepKarakTreasure('${p.id}', -1)" class="py-2 rounded-lg bg-[#2a1d1d] border border-crimson/40 text-red-200 font-bold text-sm hover:bg-crimson/30">−1</button>
+                <button onclick="stepKarakTreasure('${p.id}', 1)" class="py-2 rounded-lg bg-[#26211c] border border-gold/30 text-goldGlow font-bold text-sm hover:bg-gold/20">+1</button>
+                <button onclick="stepKarakTreasure('${p.id}', 2)" class="py-2 rounded-lg bg-[#26211c] border border-gold/30 text-goldGlow font-bold text-sm hover:bg-gold/20">+2</button>
+                <button onclick="stepKarakTreasure('${p.id}', 3)" class="py-2 rounded-lg bg-gold text-[#141210] font-bold text-sm hover:bg-goldGlow">+3</button>
+              </div>
+            </div>
+          </div>`;
+        })
+        .join('');
+    }
+
+    // ==================== GLOOMHAVEN 2E LOGIC & RENDER ====================
+    function changeGhRound(delta) {
+      const next = Math.max(1, state.gloomhaven.round + delta);
+      if (delta > 0) {
+        // Wane elements automatically when advancing to a new round
+        Object.keys(state.gloomhaven.elements).forEach((k) => {
+          const val = state.gloomhaven.elements[k];
+          if (val === 'strong') state.gloomhaven.elements[k] = 'waning';
+          else if (val === 'waning') state.gloomhaven.elements[k] = 'inert';
+        });
+        state.gloomhaven.activeIndex = 0;
+        showToast(`Round ${next} — Elements waned`);
+      }
+      state.gloomhaven.round = next;
+      saveState();
+      renderGloomhaven();
+    }
+
+    function resetGhRound() {
+      state.gloomhaven.round = 1;
+      state.gloomhaven.activeIndex = 0;
+      saveState();
+      renderGloomhaven();
+      showToast('Round reset to 1');
+    }
+
+    function cycleGhElement(elId) {
+      const cur = state.gloomhaven.elements[elId];
+      const next = cur === 'inert' ? 'strong' : cur === 'strong' ? 'waning' : 'inert';
+      state.gloomhaven.elements[elId] = next;
+      saveState();
+      renderGhElements();
+    }
+
+    function renderGhElements() {
+      const grid = document.getElementById('gh-elements-grid');
+      grid.innerHTML = GH_ELEMENTS.map((el) => {
+        const status = state.gloomhaven.elements[el.id] || 'inert';
+        const stateClass = status === 'inert' ? 'el-inert' : `el-${status}-${el.id}`;
+        const badgeText = status === 'strong' ? 'Strong' : status === 'waning' ? 'Waning' : 'Inert';
+
+        return `
+        <button
+          onclick="cycleGhElement('${el.id}')"
+          class="rounded-xl border p-3 flex flex-col items-center justify-center gap-1 transition-all ${stateClass}"
+        >
+          <span class="text-2xl leading-none">${el.icon}</span>
+          <span class="font-display text-xs font-bold text-parchment">${el.label}</span>
+          <span class="text-[10px] uppercase tracking-wider font-semibold ${
+            status === 'strong' ? 'text-white' : 'text-parchmentDim'
+          }">${badgeText}</span>
+        </button>`;
+      }).join('');
+    }
+
+    function addGhCombatant() {
+      const nameInput = document.getElementById('gh-new-name');
+      const typeInput = document.getElementById('gh-new-type');
+      const initInput = document.getElementById('gh-new-init');
+      const maxHpInput = document.getElementById('gh-new-maxhp');
+
+      const name = nameInput.value.trim();
+      if (!name) {
+        showToast('Enter a name first');
+        return;
+      }
+      const initiative = Math.max(1, Math.min(99, parseInt(initInput.value, 10) || 50));
+      const maxHp = Math.max(1, Math.min(99, parseInt(maxHpInput.value, 10) || 10));
+
+      state.gloomhaven.combatants.push({
+        id: 'gh_' + Math.random().toString(36).slice(2, 9),
+        name,
+        type: typeInput.value,
+        initiative,
+        hp: maxHp,
+        maxHp,
+        conditions: [],
+      });
+
+      nameInput.value = '';
+      initInput.value = '';
+      maxHpInput.value = '';
+      saveState();
+      renderGhCombatants();
+      showToast(`Added ${name}`);
+    }
+
+    function removeGhCombatant(id) {
+      state.gloomhaven.combatants = state.gloomhaven.combatants.filter((c) => c.id !== id);
+      if (state.gloomhaven.activeIndex >= state.gloomhaven.combatants.length) {
+        state.gloomhaven.activeIndex = 0;
+      }
+      saveState();
+      renderGhCombatants();
+    }
+
+    function updateGhInitiative(id, val) {
+      const c = state.gloomhaven.combatants.find((x) => x.id === id);
+      if (!c) return;
+      c.initiative = Math.max(1, Math.min(99, parseInt(val, 10) || 1));
+      saveState();
+    }
+
+    function stepGhHp(id, delta) {
+      const c = state.gloomhaven.combatants.find((x) => x.id === id);
+      if (!c) return;
+      c.hp = Math.max(0, Math.min(c.maxHp, c.hp + delta));
+      saveState();
+      renderGhCombatants();
+    }
+
+    function toggleGhCondition(id, condId) {
+      const c = state.gloomhaven.combatants.find((x) => x.id === id);
+      if (!c) return;
+      if (c.conditions.includes(condId)) {
+        c.conditions = c.conditions.filter((x) => x !== condId);
+      } else {
+        c.conditions.push(condId);
+      }
+      saveState();
+      renderGhCombatants();
+    }
+
+    function sortGhByInitiative() {
+      state.gloomhaven.combatants.sort((a, b) => a.initiative - b.initiative);
+      state.gloomhaven.activeIndex = 0;
+      saveState();
+      renderGhCombatants();
+      showToast('Sorted by initiative');
+    }
+
+    function stepGhActiveTurn(delta) {
+      const len = state.gloomhaven.combatants.length;
+      if (len === 0) return;
+      state.gloomhaven.activeIndex = (state.gloomhaven.activeIndex + delta + len) % len;
+      saveState();
+      renderGhCombatants();
+    }
+
+    function saveGhNotes(val) {
+      state.gloomhaven.notes = val;
+      saveState();
+    }
+
+    function renderGhCombatants() {
+      const list = document.getElementById('gh-combatants-list');
+      const items = state.gloomhaven.combatants;
+
+      if (items.length === 0) {
+        list.innerHTML = `<div class="fantasy-card rounded-2xl p-8 text-center text-parchmentDim text-sm">
+          No combatants added yet. Add heroes or monster groups above to start tracking initiative!
+        </div>`;
+        return;
+      }
+
+      list.innerHTML = items
+        .map((c, idx) => {
+          const isActive = idx === state.gloomhaven.activeIndex;
+          const isDead = c.hp === 0;
+          const hpPct = c.maxHp > 0 ? Math.round((c.hp / c.maxHp) * 100) : 0;
+
+          const condButtons = GH_CONDITIONS.map((cond) => {
+            const on = c.conditions.includes(cond.id);
+            return `
+            <button
+              onclick="toggleGhCondition('${c.id}', '${cond.id}')"
+              class="px-2.5 py-1.5 rounded-full border text-[11px] font-semibold transition-all ${
+                on
+                  ? cond.color
+                  : 'bg-[#181512] border-white/10 text-parchmentDim/75 hover:border-gold/35'
+              }"
+            >
+              ${cond.label}
+            </button>`;
+          }).join('');
+
+          return `
+          <div class="fantasy-card rounded-2xl p-4 space-y-3 transition-all ${
+            isActive ? 'active-turn-card' : ''
+          } ${isDead ? 'opacity-60' : ''}">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <!-- Initiative + Name -->
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="flex flex-col items-center">
+                  <span class="text-[9px] uppercase tracking-wider text-parchmentDim">Init</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="99"
+                    value="${String(c.initiative).padStart(2, '0')}"
+                    onchange="updateGhInitiative('${c.id}', this.value)"
+                    class="w-12 h-10 text-center rounded-xl bg-[#181512] border border-gold/40 font-display text-lg font-bold text-goldGlow focus:outline-none focus:border-goldGlow"
+                  />
+                </div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-display text-base sm:text-lg font-bold text-parchment truncate">${escapeHtml(c.name)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                      c.type === 'hero'
+                        ? 'bg-emerald/30 border border-emerald text-emerald-200'
+                        : 'bg-crimson/30 border border-crimson text-red-200'
+                    }">${c.type}</span>
+                    ${
+                      isActive
+                        ? `<span class="px-2 py-0.5 rounded-full bg-gold/25 border border-goldGlow text-goldGlow text-[10px] font-bold uppercase tracking-wider">▶ Active Turn</span>`
+                        : ''
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <!-- HP Stepper + Remove -->
+              <div class="flex items-center gap-2">
+                <button onclick="stepGhHp('${c.id}', -1)" class="w-10 h-10 rounded-xl bg-[#2a1d1d] border border-crimson/50 text-red-200 text-xl font-bold hover:bg-crimson/30">−</button>
+                <div class="w-16 text-center">
+                  <div class="font-display text-lg font-bold ${isDead ? 'text-red-300' : 'text-parchment'}">${c.hp}/${c.maxHp}</div>
+                  <div class="h-1.5 w-full bg-[#151210] rounded-full overflow-hidden mt-0.5">
+                    <div class="h-full ${hpPct > 50 ? 'bg-emerald' : hpPct > 25 ? 'bg-gold' : 'bg-crimson'} transition-all" style="width:${hpPct}%"></div>
+                  </div>
+                </div>
+                <button onclick="stepGhHp('${c.id}', 1)" class="w-10 h-10 rounded-xl bg-[#181512] border border-gold/30 text-parchment text-xl font-bold hover:bg-white/10">+</button>
+                <button onclick="removeGhCombatant('${c.id}')" class="w-8 h-8 rounded-lg bg-[#181512] border border-white/10 text-parchmentDim hover:text-red-300 text-xs ml-1" title="Remove">✕</button>
+              </div>
+            </div>
+
+            <!-- Status Condition Toggles -->
+            <div class="flex flex-wrap gap-1.5 pt-1 border-t border-gold/10">
+              ${condButtons}
+            </div>
+          </div>`;
+        })
+        .join('');
+    }
+
+    function renderGloomhaven() {
+      document.getElementById('gh-round-display').textContent = state.gloomhaven.round;
+      document.getElementById('gh-notes').value = state.gloomhaven.notes || '';
+      renderGhElements();
+      renderGhCombatants();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==================== INITIALIZE ====================
+    window.onload = function () {
+      renderTabs();
+      renderKarak();
+      renderGloomhaven();
+    };
+  </script>
+</body>
+</html>
