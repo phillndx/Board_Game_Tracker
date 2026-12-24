@@ -69,6 +69,18 @@
       color: var(--gold);
     }
 
+    .game-pill {
+      font-size: 0.78rem;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: #2e2415;
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
     .sync-badge {
       font-size: 0.8rem;
       padding: 4px 10px;
@@ -84,7 +96,7 @@
     .sync-badge.saving { border-color: var(--gold); color: var(--gold); }
     .sync-badge.offline { border-color: var(--danger); color: #f29d9d; }
 
-    .room-bar {
+    .room-bar, .player-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
@@ -93,7 +105,7 @@
       border-bottom: 1px solid #2b251e;
     }
 
-    .room-bar label {
+    .room-bar label, .player-bar label {
       font-size: 0.85rem;
       color: var(--muted);
       font-weight: 600;
@@ -103,21 +115,6 @@
       width: 175px;
       text-transform: uppercase;
       letter-spacing: 0.6px;
-      font-weight: 600;
-    }
-
-    .player-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      padding-bottom: 10px;
-      border-bottom: 1px solid #2b251e;
-    }
-
-    .player-bar label {
-      font-size: 0.85rem;
-      color: var(--muted);
       font-weight: 600;
     }
 
@@ -213,27 +210,6 @@
       gap: 8px;
     }
 
-    /* Tabs */
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-    .tab-btn {
-      flex: 1;
-      padding: 12px;
-      font-size: 1rem;
-      font-family: Georgia, serif;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-    }
-    .tab-btn.active {
-      background: var(--surface-2);
-      border-color: var(--gold);
-      color: var(--gold);
-    }
-
     .panel { display: none; }
     .panel.active { display: block; }
     .hidden { display: none !important; }
@@ -258,11 +234,43 @@
 
     .grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
       gap: 12px;
     }
     .grid-2.single-view {
       grid-template-columns: minmax(0, 560px);
+    }
+
+    /* Character Avatar Medallions */
+    .hero-header-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .avatar-badge {
+      width: 56px;
+      height: 56px;
+      min-width: 56px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--gold-dim);
+      background: #231e19;
+      box-shadow: inset 0 0 12px rgba(0,0,0,0.45);
+      padding: 8px;
+    }
+    .avatar-badge svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .avatar-badge.clickable {
+      cursor: pointer;
+    }
+    .avatar-badge.clickable:hover {
+      border-color: var(--gold);
     }
 
     /* Karak */
@@ -436,7 +444,10 @@
     <!-- Top Cloud Session Bar -->
     <div class="topbar">
       <div class="topbar-head">
-        <h1>Board Game Live Tracker</h1>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h1>Board Game Live Tracker</h1>
+          <span id="activeGameBadge" class="game-pill hidden"></span>
+        </div>
         <span id="syncBadge" class="sync-badge">Enter Room Code</span>
       </div>
 
@@ -448,7 +459,7 @@
         <button id="copyRoomLinkBtn" class="btn-sm" title="Copy shareable room link (Host view)" disabled>Copy Room Link</button>
       </div>
 
-      <!-- Player View Selector (Option 1) -->
+      <!-- Player View Selector -->
       <div id="playerBar" class="player-bar hidden">
         <label for="playerViewSelect">Player View:</label>
         <select id="playerViewSelect" aria-label="Select player view">
@@ -476,15 +487,16 @@
       <p>Type your group's Room Code above and click <strong>Enter Room</strong> to load your saved games or start a new session.</p>
     </div>
 
-    <!-- Game Area -->
-    <div id="gameArea" class="hidden">
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="karak">Karak</button>
-        <button class="tab-btn" data-tab="gloomhaven_2e">Gloomhaven 2e</button>
-      </div>
+    <!-- Empty Room Notice -->
+    <div id="emptyRoomNotice" class="room-gate-notice hidden">
+      <h2>No Session Yet</h2>
+      <p>This room doesn't have a game set up yet. Click <strong>+ New Session</strong> above, choose <strong>Karak</strong> or <strong>Gloomhaven 2e</strong>, and then share your room or player link.</p>
+    </div>
 
+    <!-- Game Area (locked to the session's selected game) -->
+    <div id="gameArea" class="hidden">
       <!-- KARAK PANEL -->
-      <section id="panel-karak" class="panel active">
+      <section id="panel-karak" class="panel">
         <div class="card">
           <details class="reminder">
             <summary>Quick Turn Sequence Reminder</summary>
@@ -551,7 +563,7 @@
     <div class="modal">
       <h2>New Game Session</h2>
       <div class="field">
-        <label for="nsGame">Game</label>
+        <label for="nsGame">Choose Game (locked to this session)</label>
         <select id="nsGame">
           <option value="karak">Karak</option>
           <option value="gloomhaven_2e">Gloomhaven 2e</option>
@@ -595,13 +607,105 @@
       "Lord Xanros the Warlock"
     ];
 
+    // Custom themed SVG emblems for each Karak hero
+    const HERO_GRAPHICS = {
+      "Horan the Warrior": {
+        bg: "#3b1d1d", border: "#d95f5f",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#f6c2b8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M32 6L52 14V30C52 43 43 52 32 58C21 52 12 43 12 30V14L32 6Z" fill="#5c2626"/>
+                <path d="M32 16V44M22 26H42" stroke="#ffd9c8" stroke-width="3.5"/>
+              </svg>`
+      },
+      "Aderyn the Thief": {
+        bg: "#1b2e26", border: "#4d9e6b",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#b9f0cc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 48L44 18M38 14L50 26L46 30L34 18L38 14Z" fill="#2c543e"/>
+                <path d="M14 48L10 54L16 50" fill="#b9f0cc"/>
+                <circle cx="24" cy="24" r="6" stroke="#7bd99c"/>
+              </svg>`
+      },
+      "Argentus the Wizard": {
+        bg: "#1b2538", border: "#5b9bd5",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#c2e0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 48L32 10L54 48H10Z" fill="#243a5e"/>
+                <ellipse cx="32" cy="48" rx="26" ry="6" fill="#2f4b78"/>
+                <circle cx="32" cy="28" r="4" fill="#ffe082" stroke="#ffe082"/>
+              </svg>`
+      },
+      "Taia the Oracle": {
+        bg: "#332a17", border: "#d4a34a",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#ffe8a3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 32C15 19 24 14 32 14C40 14 49 19 56 32C49 45 40 50 32 50C24 50 15 45 8 32Z" fill="#4f3e1d"/>
+                <circle cx="32" cy="32" r="8" fill="#d4a34a" stroke="#fff3c4"/>
+                <circle cx="32" cy="32" r="3" fill="#241b0b"/>
+              </svg>`
+      },
+      "Victorius the Swordsman": {
+        bg: "#2b2927", border: "#c7b9a5",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#f0e6d2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 50L48 16M50 50L16 16" stroke="#f5ebd6" stroke-width="3.5"/>
+                <path d="M18 38L26 46M38 46L46 38" stroke="#d4a34a" stroke-width="4"/>
+              </svg>`
+      },
+      "Lord Xanros the Warlock": {
+        bg: "#2b1936", border: "#a66dd4",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#e4c2ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 22C12 16 12 10 18 8C20 14 24 18 28 20M46 22C52 16 52 10 46 8C44 14 40 18 36 20" stroke="#c892f5"/>
+                <circle cx="32" cy="34" r="15" fill="#432357"/>
+                <circle cx="26" cy="32" r="3" fill="#ff9ef0" stroke="none"/>
+                <circle cx="38" cy="32" r="3" fill="#ff9ef0" stroke="none"/>
+                <path d="M26 42H38" stroke="#e4c2ff"/>
+              </svg>`
+      }
+    };
+
+    const GH_GRAPHICS = {
+      hero: {
+        bg: "#1f2e3b", border: "#5b9bd5",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#cbe6ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 30C16 18 23 12 32 12C41 12 48 18 48 30V48L32 54L16 48V30Z" fill="#2c4459"/>
+                <path d="M22 30H42M32 30V48" stroke="#ffd166" stroke-width="3"/>
+              </svg>`
+      },
+      monster: {
+        bg: "#3b1b1b", border: "#d95f5f",
+        svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#ffc2c2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="32" cy="28" r="16" fill="#592323"/>
+                <path d="M24 44V52H40V44" fill="#592323"/>
+                <circle cx="26" cy="26" r="3.5" fill="#12100e" stroke="none"/>
+                <circle cx="38" cy="26" r="3.5" fill="#12100e" stroke="none"/>
+                <path d="M28 38H36" stroke="#ffc2c2"/>
+              </svg>`
+      }
+    };
+
+    function getKarakAvatarHtml(hero) {
+      const g = HERO_GRAPHICS[hero] || HERO_GRAPHICS[KARAK_HEROES[0]];
+      return `<div class="avatar-badge" style="background:${g.bg}; border-color:${g.border};" title="${escapeHtml(hero)}">${g.svg}</div>`;
+    }
+
+    function detectGhKind(ent) {
+      if (ent.kind === "hero" || ent.kind === "monster") return ent.kind;
+      const n = (ent.name || "").toLowerCase();
+      if (n.includes("monster") || n.includes("guard") || n.includes("bandit") || n.includes("archer") || n.includes("skeleton") || n.includes("boss") || n.includes("imp") || n.includes("hound")) {
+        return "monster";
+      }
+      return "hero";
+    }
+
+    function getGhAvatarHtml(ent) {
+      const kind = detectGhKind(ent);
+      const g = GH_GRAPHICS[kind];
+      return `<div class="avatar-badge clickable" data-toggle-kind="1" style="background:${g.bg}; border-color:${g.border};" title="Click to toggle Hero / Monster icon">${g.svg}</div>`;
+    }
+
     const GH_ELEMENTS = ["Fire", "Ice", "Air", "Earth", "Light", "Dark"];
     const GH_CONDITIONS = [
       "Poison", "Wound", "Stun", "Muddle", "Immobilize",
       "Disarm", "Regenerate", "Strengthen", "Invisible"
     ];
 
-    const LOCAL_KEY = "board_game_live_tracker_state_v5";
+    const LOCAL_KEY = "board_game_live_tracker_state_v6";
     const ALL_PLAYERS = "__ALL__";
 
     function defaultKarakState() {
@@ -619,8 +723,8 @@
         turnIndex: 0,
         elements: { Fire: "inert", Ice: "inert", Air: "inert", Earth: "inert", Light: "inert", Dark: "inert" },
         entities: [
-          { name: "Hero 1", init: 25, hp: 10, maxHp: 10, conditions: [] },
-          { name: "Monster A", init: 50, hp: 6, maxHp: 6, conditions: [] }
+          { name: "Hero 1", kind: "hero", init: 25, hp: 10, maxHp: 10, conditions: [] },
+          { name: "Monster A", kind: "monster", init: 50, hp: 6, maxHp: 6, conditions: [] }
         ],
         notes: ""
       };
@@ -628,7 +732,7 @@
 
     let sessions = [];
     let currentSessionId = null;
-    let activeTab = "karak";
+    let activeGame = "karak";
     let activeRoomCode = "";
     let activePlayerFilter = ALL_PLAYERS;
     let state = {
@@ -647,20 +751,39 @@
 
     function setRoomUnlocked(unlocked) {
       document.getElementById("roomGateNotice").classList.toggle("hidden", unlocked);
-      document.getElementById("gameArea").classList.toggle("hidden", !unlocked);
       document.getElementById("playerBar").classList.toggle("hidden", !unlocked);
       document.getElementById("sessionSelect").disabled = !unlocked;
       document.getElementById("newSessionBtn").disabled = !unlocked;
       document.getElementById("refreshBtn").disabled = !unlocked;
       document.getElementById("copyRoomLinkBtn").disabled = !unlocked;
       if (!unlocked) {
+        document.getElementById("gameArea").classList.add("hidden");
+        document.getElementById("emptyRoomNotice").classList.add("hidden");
+        document.getElementById("activeGameBadge").classList.add("hidden");
         document.getElementById("archiveBtn").disabled = true;
       }
     }
 
+    function applySessionGameVisibility() {
+      const hasSession = Boolean(currentSessionId);
+      document.getElementById("emptyRoomNotice").classList.toggle("hidden", !activeRoomCode || hasSession);
+      document.getElementById("gameArea").classList.toggle("hidden", !hasSession);
+
+      const badge = document.getElementById("activeGameBadge");
+      if (hasSession) {
+        badge.textContent = activeGame === "gloomhaven_2e" ? "Gloomhaven 2e" : "Karak";
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+
+      document.getElementById("panel-karak").classList.toggle("active", hasSession && activeGame === "karak");
+      document.getElementById("panel-gloomhaven_2e").classList.toggle("active", hasSession && activeGame === "gloomhaven_2e");
+    }
+
     function syncPlayerDropdown() {
       const sel = document.getElementById("playerViewSelect");
-      const list = activeTab === "gloomhaven_2e"
+      const list = activeGame === "gloomhaven_2e"
         ? (state.gloomhaven_2e.entities || []).map(e => e.name).filter(Boolean)
         : (state.karak.players || []).map(p => p.name).filter(Boolean);
 
@@ -674,7 +797,6 @@
       });
 
       if (activePlayerFilter !== ALL_PLAYERS && !uniqueNames.includes(activePlayerFilter)) {
-        // Keep URL/stored match case-insensitively if found
         const match = uniqueNames.find(n => n.toLowerCase() === activePlayerFilter.toLowerCase());
         activePlayerFilter = match || ALL_PLAYERS;
       }
@@ -701,7 +823,7 @@
     function saveLocal() {
       localStorage.setItem(LOCAL_KEY, JSON.stringify({
         currentSessionId,
-        activeTab,
+        activeGame,
         activeRoomCode,
         activePlayerFilter,
         state
@@ -715,7 +837,7 @@
         const parsed = JSON.parse(raw);
         if (parsed.state) state = parsed.state;
         if (parsed.currentSessionId) currentSessionId = parsed.currentSessionId;
-        if (parsed.activeTab) activeTab = parsed.activeTab;
+        if (parsed.activeGame) activeGame = parsed.activeGame;
         if (typeof parsed.activeRoomCode === "string") activeRoomCode = normalizeRoom(parsed.activeRoomCode);
         if (typeof parsed.activePlayerFilter === "string") activePlayerFilter = parsed.activePlayerFilter;
       } catch (e) {}
@@ -730,7 +852,7 @@
       setSyncStatus("Saving…", "saving");
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
-        const payload = state[activeTab];
+        const payload = state[activeGame];
         const { error } = await sb
           .from("game_sessions")
           .update({
@@ -785,6 +907,7 @@
 
       if (sessions.length === 0) {
         currentSessionId = null;
+        applySessionGameVisibility();
         syncPlayerDropdown();
         renderSessionMeta();
         setSyncStatus(`Room ${activeRoomCode}: empty`, "ok");
@@ -800,12 +923,12 @@
     function loadSessionIntoUI(session) {
       if (!session) return;
       currentSessionId = session.id;
-      activeTab = session.game_type === "gloomhaven_2e" ? "gloomhaven_2e" : "karak";
+      activeGame = session.game_type === "gloomhaven_2e" ? "gloomhaven_2e" : "karak";
       if (session.state_json) {
-        state[activeTab] = session.state_json;
+        state[activeGame] = session.state_json;
       }
       document.getElementById("sessionSelect").value = session.id;
-      switchTab(activeTab, false);
+      applySessionGameVisibility();
       syncPlayerDropdown();
       renderAll();
       renderSessionMeta();
@@ -852,7 +975,7 @@
       const archBtn = document.getElementById("archiveBtn");
       if (!s) {
         meta.textContent = activeRoomCode
-          ? `Room Code: ${activeRoomCode}. Click + New Session to start a game in this room.`
+          ? `Room Code: ${activeRoomCode}. Click + New Session to choose a game and start.`
           : "Enter your group's Room Code above to view or start a session.";
         archBtn.disabled = true;
         return;
@@ -860,7 +983,9 @@
       archBtn.disabled = false;
       archBtn.textContent = s.status === "archived" ? "Restore" : "Archive";
       const updated = s.updated_at ? new Date(s.updated_at).toLocaleString() : "—";
+      const gameLabel = activeGame === "gloomhaven_2e" ? "Gloomhaven 2e" : "Karak";
       meta.innerHTML = `
+        <span><strong>Game:</strong> ${gameLabel}</span>
         <span><strong>Room:</strong> ${escapeHtml(s.room_code || "—")}</span>
         <span><strong>Group:</strong> ${escapeHtml(s.group_name || "—")}</span>
         <span><strong>Location:</strong> ${escapeHtml(s.location || "—")}</span>
@@ -886,8 +1011,7 @@
 
     // ---- ROOM & PLAYER EVENTS ----
     function applyRoomFilter(code) {
-      const clean = normalizeRoom(code);
-      activeRoomCode = clean;
+      activeRoomCode = normalizeRoom(code);
       document.getElementById("roomCodeInput").value = activeRoomCode;
       updateUrlParams();
       saveLocal();
@@ -952,26 +1076,6 @@
       }
     });
 
-    // ---- TABS ----
-    function switchTab(tab, persist = true) {
-      activeTab = tab;
-      document.querySelectorAll(".tab-btn").forEach(b => {
-        b.classList.toggle("active", b.dataset.tab === tab);
-      });
-      document.querySelectorAll(".panel").forEach(p => {
-        p.classList.toggle("active", p.id === `panel-${tab}`);
-      });
-      if (persist) {
-        syncPlayerDropdown();
-        renderAll();
-        saveLocal();
-      }
-    }
-
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-    });
-
     // ---- KARAK RENDER ----
     function renderKarak() {
       const wrap = document.getElementById("karakPlayers");
@@ -983,7 +1087,6 @@
 
       wrap.classList.toggle("single-view", !host);
 
-      // Show a compact leader banner in single-player view
       if (!host && maxTreasure > 0) {
         const leaders = players.filter(p => (p.treasure || 0) === maxTreasure).map(p => p.name);
         banner.textContent = `Current Leader: ${leaders.join(", ")} (${maxTreasure} Treasure)`;
@@ -1011,17 +1114,23 @@
         }
 
         card.innerHTML = `
-          <div class="card-header">
-            <input type="text" value="${escapeHtml(p.name)}" data-field="name" style="font-weight:600; flex:1; min-width:110px;" ${host ? "" : "readonly"} />
-            <div style="display:flex; gap:5px; align-items:center;">
-              ${isLeader ? `<span class="badge badge-leader">Leader</span>` : ""}
-              ${isDead ? `<span class="badge badge-dead">Unconscious — Skip Turn</span>` : ""}
-              ${p.cursed ? `<span class="badge badge-curse">Cursed</span>` : ""}
-              ${host ? `<button class="btn-sm btn-danger" data-remove="${idx}" title="Remove player">✕</button>` : ""}
+          <div class="hero-header-row">
+            ${getKarakAvatarHtml(p.hero)}
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+                <input type="text" value="${escapeHtml(p.name)}" data-field="name" style="font-weight:600; flex:1; min-width:90px;" ${host ? "" : "readonly"} />
+                ${host ? `<button class="btn-sm btn-danger" data-remove="${idx}" title="Remove player">✕</button>` : ""}
+              </div>
+              <select data-field="hero" style="width:100%;">${heroOpts}</select>
             </div>
           </div>
 
-          <select data-field="hero" style="width:100%; margin-bottom:6px;">${heroOpts}</select>
+          <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px;">
+            ${isLeader ? `<span class="badge badge-leader">Leader</span>` : ""}
+            ${isDead ? `<span class="badge badge-dead">Unconscious — Skip Turn</span>` : ""}
+            ${p.cursed ? `<span class="badge badge-curse">Cursed</span>` : ""}
+          </div>
+
           <div class="hp-row">${hpHtml}</div>
 
           <div class="stat-row">
@@ -1083,7 +1192,9 @@
         }
 
         card.querySelector('[data-field="hero"]').addEventListener("change", e => {
-          p.hero = e.target.value; scheduleSave();
+          p.hero = e.target.value;
+          renderKarak();
+          scheduleSave();
         });
         card.querySelectorAll("[data-hp]").forEach(btn => {
           btn.addEventListener("click", () => {
@@ -1183,12 +1294,15 @@
         }).join("");
 
         card.innerHTML = `
-          <div class="card-header">
-            <input type="text" value="${escapeHtml(ent.name)}" data-ef="name" style="font-weight:600; flex:1; min-width:110px;" ${host ? "" : "readonly"} />
-            <label style="font-size:0.8rem; color:var(--muted);">Init
-              <input type="number" value="${ent.init}" data-ef="init" style="width:62px; padding:4px 6px;" />
-            </label>
-            ${host ? `<button class="btn-sm btn-danger" data-eremove="${idx}">✕</button>` : ""}
+          <div class="hero-header-row">
+            ${getGhAvatarHtml(ent)}
+            <div style="flex:1; min-width:0; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <input type="text" value="${escapeHtml(ent.name)}" data-ef="name" style="font-weight:600; flex:1; min-width:100px;" ${host ? "" : "readonly"} />
+              <label style="font-size:0.8rem; color:var(--muted);">Init
+                <input type="number" value="${ent.init}" data-ef="init" style="width:62px; padding:4px 6px;" />
+              </label>
+              ${host ? `<button class="btn-sm btn-danger" data-eremove="${idx}">✕</button>` : ""}
+            </div>
           </div>
 
           <div class="hp-bar-wrap"><div class="hp-bar ${pct <= 30 ? "low" : ""}" style="width:${pct}%"></div></div>
@@ -1206,6 +1320,13 @@
 
           <div class="cond-wrap">${condHtml}</div>
         `;
+
+        card.querySelector("[data-toggle-kind]").addEventListener("click", () => {
+          const cur = detectGhKind(ent);
+          ent.kind = cur === "hero" ? "monster" : "hero";
+          renderGh();
+          scheduleSave();
+        });
 
         if (host) {
           card.querySelector('[data-ef="name"]').addEventListener("input", e => {
@@ -1274,6 +1395,7 @@
     document.getElementById("ghAddEntityBtn").addEventListener("click", () => {
       state.gloomhaven_2e.entities.push({
         name: `Unit ${state.gloomhaven_2e.entities.length + 1}`,
+        kind: "hero",
         init: 50, hp: 8, maxHp: 8, conditions: []
       });
       syncPlayerDropdown();
@@ -1335,7 +1457,7 @@
     const modal = document.getElementById("newSessionModal");
     document.getElementById("newSessionBtn").addEventListener("click", () => {
       if (!activeRoomCode) return;
-      document.getElementById("nsGame").value = activeTab;
+      document.getElementById("nsGame").value = activeGame;
       document.getElementById("nsRoom").value = activeRoomCode;
       document.getElementById("nsName").value = "";
       document.getElementById("nsGroup").value = "";
@@ -1395,7 +1517,7 @@
     if (urlPlayer) activePlayerFilter = urlPlayer.trim() || ALL_PLAYERS;
     document.getElementById("roomCodeInput").value = activeRoomCode;
 
-    switchTab(activeTab, false);
+    applySessionGameVisibility();
     syncPlayerDropdown();
     renderAll();
     fetchSessions();
