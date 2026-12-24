@@ -743,10 +743,29 @@ function getKarakAvatarHtml(hero) {
       return "hero";
     }
 
+const GH_CLASSES = [
+      { key: "hero", label: "Generic Hero", img: "images/gh-hero.jpeg" },
+      { key: "bruiser", label: "Bruiser (Inox)", img: "images/gh-bruiser.jpeg" },
+      { key: "silent_knife", label: "Silent Knife (Human)", img: "images/gh-silent-knife.jpeg" },
+      { key: "spellweaver", label: "Spellweaver (Orchid)", img: "images/gh-spellweaver.jpeg" },
+      { key: "tinkerer", label: "Tinkerer (Quatryl)", img: "images/gh-tinkerer.jpeg" },
+      { key: "cragheart", label: "Cragheart (Savvas)", img: "images/gh-cragheart.jpeg" },
+      { key: "mindthief", label: "Mindthief (Vermling)", img: "images/gh-mindthief.jpeg" },
+      { key: "monster", label: "Monster / Enemy", img: "images/gh-monster.jpeg" }
+    ];
+
     function getGhAvatarHtml(ent) {
       const kind = detectGhKind(ent);
+      const portraitKey = ent.portrait || kind;
+      const clsObj = GH_CLASSES.find(c => c.key === portraitKey) || GH_CLASSES[0];
       const g = GH_GRAPHICS[kind];
-      return `<div class="avatar-badge clickable" data-toggle-kind="1" style="background:${g.bg}; border-color:${g.border};" title="Click to toggle Hero / Monster icon">${g.svg}</div>`;
+      return `
+        <div class="karak-portrait-wrap clickable" data-toggle-kind="1" title="Click to toggle Hero / Monster">
+          <img src="${clsObj.img}" alt="${clsObj.label}"
+               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="karak-portrait-fallback" style="background:${g.bg};">${g.svg}</div>
+        </div>
+      `;
     }
 
     const GH_ELEMENTS = ["Fire", "Ice", "Air", "Earth", "Light", "Dark"];
