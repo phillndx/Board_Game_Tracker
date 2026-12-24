@@ -1418,6 +1418,12 @@ const GH_CLASSES = [
         card.querySelector('[data-ef="init"]').addEventListener("change", e => {
           ent.init = Number(e.target.value) || 0; scheduleSave();
         });
+        card.querySelector('[data-ef="portrait"]').addEventListener("change", e => {
+          ent.portrait = e.target.value;
+          ent.kind = e.target.value === "monster" ? "monster" : "hero";
+          renderGh();
+          scheduleSave();
+        });
         card.querySelectorAll("[data-ehp]").forEach(b => {
           b.addEventListener("click", () => {
             ent.hp = Math.max(0, Math.min(ent.maxHp, ent.hp + Number(b.dataset.ehp)));
