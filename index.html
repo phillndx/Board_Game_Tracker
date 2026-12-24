@@ -241,71 +241,54 @@
       grid-template-columns: minmax(0, 560px);
     }
 
-    /* Character Avatar Medallions */
+    /* Framed Character Portraits */
     .hero-header-row {
       display: flex;
       align-items: center;
       gap: 12px;
       margin-bottom: 10px;
     }
-    .avatar-badge {
-      width: 56px;
-      height: 56px;
-      min-width: 56px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 2px solid var(--gold-dim);
-      background: #231e19;
-      box-shadow: inset 0 0 12px rgba(0,0,0,0.45);
-      padding: 8px;
-    }
-    .avatar-badge svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-    .avatar-badge.clickable {
-      cursor: pointer;
-    }
-    .avatar-badge.clickable:hover {
-      border-color: var(--gold);
-    }
 
     .karak-portrait-wrap {
-  width: 118px;
-  min-width: 118px;
-  height: 118px;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 2px solid var(--gold-dim);
-  background: #231e19;
-  position: relative;
-  box-shadow: 0 4px 14px rgba(0,0,0,0.45);
-}
-.player-card.leader .karak-portrait-wrap {
-  border-color: var(--gold);
-  box-shadow: 0 0 12px rgba(212,163,74,0.35);
-}
-.karak-portrait-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.karak-portrait-fallback {
-  width: 100%;
-  height: 100%;
-  padding: 20px;
-  display: none;
-  align-items: center;
-  justify-content: center;
-}
-.karak-portrait-fallback svg {
-  width: 100%;
-  height: 100%;
-}
+      width: 118px;
+      min-width: 118px;
+      height: 118px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid var(--gold-dim);
+      background: #231e19;
+      position: relative;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+    .player-card.leader .karak-portrait-wrap,
+    .entity-card.active-turn .karak-portrait-wrap {
+      border-color: var(--gold);
+      box-shadow: 0 0 12px rgba(212,163,74,0.35);
+    }
+    .karak-portrait-wrap.clickable {
+      cursor: pointer;
+    }
+    .karak-portrait-wrap.clickable:hover {
+      border-color: var(--gold);
+    }
+    .karak-portrait-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .karak-portrait-fallback {
+      width: 100%;
+      height: 100%;
+      padding: 20px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .karak-portrait-fallback svg {
+      width: 100%;
+      height: 100%;
+    }
 
     /* Karak */
     .player-card.leader { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(212,163,74,0.35); }
@@ -641,7 +624,16 @@
       "Lord Xanros the Warlock"
     ];
 
-    // Custom themed SVG emblems for each Karak hero
+    const HERO_IMAGES = {
+      "Horan the Warrior": "images/horan.jpeg",
+      "Aderyn the Thief": "images/aderyn.jpeg",
+      "Argentus the Wizard": "images/argentus.jpeg",
+      "Taia the Oracle": "images/taia.jpeg",
+      "Victorius the Swordsman": "images/victorius.jpeg",
+      "Lord Xanros the Warlock": "images/xanros.jpeg"
+    };
+
+    // Fallback SVG emblems for Karak heroes
     const HERO_GRAPHICS = {
       "Horan the Warrior": {
         bg: "#3b1d1d", border: "#d95f5f",
@@ -713,37 +705,7 @@
       }
     };
 
-    const HERO_IMAGES = {
-  "Horan the Warrior": "images/horan.jpeg",
-  "Aderyn the Thief": "images/aderyn.jpeg",
-  "Argentus the Wizard": "images/argentus.jpeg",
-  "Taia the Oracle": "images/taia.jpeg",
-  "Victorius the Swordsman": "images/victorius.jpeg",
-  "Lord Xanros the Warlock": "images/xanros.jpeg"
-};
-
-function getKarakAvatarHtml(hero) {
-  const g = HERO_GRAPHICS[hero] || HERO_GRAPHICS[KARAK_HEROES[0]];
-  const imgSrc = HERO_IMAGES[hero] || "";
-  return `
-    <div class="karak-portrait-wrap" title="${escapeHtml(hero)}">
-      <img src="${imgSrc}" alt="${escapeHtml(hero)}"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-      <div class="karak-portrait-fallback" style="background:${g.bg};">${g.svg}</div>
-    </div>
-  `;
-}
-
-    function detectGhKind(ent) {
-      if (ent.kind === "hero" || ent.kind === "monster") return ent.kind;
-      const n = (ent.name || "").toLowerCase();
-      if (n.includes("monster") || n.includes("guard") || n.includes("bandit") || n.includes("archer") || n.includes("skeleton") || n.includes("boss") || n.includes("imp") || n.includes("hound")) {
-        return "monster";
-      }
-      return "hero";
-    }
-
-const GH_CLASSES = [
+    const GH_CLASSES = [
       { key: "hero", label: "Generic Hero", img: "images/gh-hero.jpeg" },
       { key: "bruiser", label: "Bruiser (Inox)", img: "images/gh-bruiser.jpeg" },
       { key: "silent_knife", label: "Silent Knife (Human)", img: "images/gh-silent-knife.jpeg" },
@@ -754,6 +716,27 @@ const GH_CLASSES = [
       { key: "monster", label: "Monster / Enemy", img: "images/gh-monster.jpeg" }
     ];
 
+    function getKarakAvatarHtml(hero) {
+      const g = HERO_GRAPHICS[hero] || HERO_GRAPHICS[KARAK_HEROES[0]];
+      const imgSrc = HERO_IMAGES[hero] || "";
+      return `
+        <div class="karak-portrait-wrap" title="${escapeHtml(hero)}">
+          <img src="${imgSrc}" alt="${escapeHtml(hero)}"
+               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="karak-portrait-fallback" style="background:${g.bg};">${g.svg}</div>
+        </div>
+      `;
+    }
+
+    function detectGhKind(ent) {
+      if (ent.kind === "hero" || ent.kind === "monster") return ent.kind;
+      const n = (ent.name || "").toLowerCase();
+      if (n.includes("monster") || n.includes("guard") || n.includes("bandit") || n.includes("archer") || n.includes("skeleton") || n.includes("boss") || n.includes("imp") || n.includes("hound")) {
+        return "monster";
+      }
+      return "hero";
+    }
+
     function getGhAvatarHtml(ent) {
       const kind = detectGhKind(ent);
       const portraitKey = ent.portrait || kind;
@@ -761,7 +744,7 @@ const GH_CLASSES = [
       const g = GH_GRAPHICS[kind];
       return `
         <div class="karak-portrait-wrap clickable" data-toggle-kind="1" title="Click to toggle Hero / Monster">
-          <img src="${clsObj.img}" alt="${clsObj.label}"
+          <img src="${clsObj.img}" alt="${escapeHtml(clsObj.label)}"
                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
           <div class="karak-portrait-fallback" style="background:${g.bg};">${g.svg}</div>
         </div>
@@ -774,7 +757,7 @@ const GH_CLASSES = [
       "Disarm", "Regenerate", "Strengthen", "Invisible"
     ];
 
-    const LOCAL_KEY = "board_game_live_tracker_state_v6";
+    const LOCAL_KEY = "board_game_live_tracker_state_v7";
     const ALL_PLAYERS = "__ALL__";
 
     function defaultKarakState() {
@@ -792,8 +775,8 @@ const GH_CLASSES = [
         turnIndex: 0,
         elements: { Fire: "inert", Ice: "inert", Air: "inert", Earth: "inert", Light: "inert", Dark: "inert" },
         entities: [
-          { name: "Hero 1", kind: "hero", init: 25, hp: 10, maxHp: 10, conditions: [] },
-          { name: "Monster A", kind: "monster", init: 50, hp: 6, maxHp: 6, conditions: [] }
+          { name: "Hero 1", kind: "hero", portrait: "bruiser", init: 25, hp: 10, maxHp: 10, conditions: [] },
+          { name: "Monster A", kind: "monster", portrait: "monster", init: 50, hp: 6, maxHp: 6, conditions: [] }
         ],
         notes: ""
       };
@@ -1361,8 +1344,9 @@ const GH_CLASSES = [
           const on = (ent.conditions || []).includes(c);
           return `<button class="cond-pill ${on ? "on" : ""}" data-cond="${c}">${c}</button>`;
         }).join("");
+
         const classOpts = GH_CLASSES.map(c =>
-          `<option value="${c.key}" ${(ent.portrait \vert{}\vert{} detectGhKind(ent)) === c.key ? "selected" : ""}>${c.label}</option>`
+          `<option value="${c.key}" ${(ent.portrait || detectGhKind(ent)) === c.key ? "selected" : ""}>${c.label}</option>`
         ).join("");
 
         card.innerHTML = `
@@ -1373,8 +1357,8 @@ const GH_CLASSES = [
               <label style="font-size:0.8rem; color:var(--muted);">Init
                 <input type="number" value="${ent.init}" data-ef="init" style="width:62px; padding:4px 6px;" />
               </label>
-              <select data-ef="portrait" style="width:100%; margin-top:4px;">${classOpts}</select>
               ${host ? `<button class="btn-sm btn-danger" data-eremove="${idx}">✕</button>` : ""}
+              <select data-ef="portrait" style="width:100%; margin-top:4px;">${classOpts}</select>
             </div>
           </div>
 
@@ -1396,7 +1380,9 @@ const GH_CLASSES = [
 
         card.querySelector("[data-toggle-kind]").addEventListener("click", () => {
           const cur = detectGhKind(ent);
-          ent.kind = cur === "hero" ? "monster" : "hero";
+          const next = cur === "hero" ? "monster" : "hero";
+          ent.kind = next;
+          ent.portrait = next;
           renderGh();
           scheduleSave();
         });
@@ -1475,6 +1461,7 @@ const GH_CLASSES = [
       state.gloomhaven_2e.entities.push({
         name: `Unit ${state.gloomhaven_2e.entities.length + 1}`,
         kind: "hero",
+        portrait: "hero",
         init: 50, hp: 8, maxHp: 8, conditions: []
       });
       syncPlayerDropdown();
