@@ -84,6 +84,28 @@
     .sync-badge.saving { border-color: var(--gold); color: var(--gold); }
     .sync-badge.offline { border-color: var(--danger); color: #f29d9d; }
 
+    .room-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #2b251e;
+    }
+
+    .room-bar label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .room-input {
+      width: 170px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 600;
+    }
+
     .session-controls {
       display: flex;
       flex-wrap: wrap;
@@ -364,6 +386,15 @@
         <span id="syncBadge" class="sync-badge">Connecting…</span>
       </div>
 
+      <!-- Room Code Filter Bar -->
+      <div class="room-bar">
+        <label for="roomCodeInput">Room Code:</label>
+        <input id="roomCodeInput" class="room-input" type="text" placeholder="ALL ROOMS" />
+        <button id="applyRoomBtn" class="btn-sm btn-gold">Apply</button>
+        <button id="clearRoomBtn" class="btn-sm">Show All</button>
+        <button id="copyRoomLinkBtn" class="btn-sm" title="Copy shareable link for this room">Copy Link</button>
+      </div>
+
       <div class="session-controls">
         <select id="sessionSelect" class="session-select" aria-label="Select saved session"></select>
         <button id="newSessionBtn" class="btn-gold">+ New Session</button>
@@ -452,6 +483,10 @@
         </select>
       </div>
       <div class="field">
+        <label for="nsRoom">Room Code (optional)</label>
+        <input id="nsRoom" class="room-input" type="text" placeholder="e.g. DOVER-FRI" style="width:100%;" />
+      </div>
+      <div class="field">
         <label for="nsName">Session Name</label>
         <input id="nsName" type="text" placeholder="e.g. Friday Crew – Gloomhaven" />
       </div>
@@ -491,7 +526,7 @@
       "Disarm", "Regenerate", "Strengthen", "Invisible"
     ];
 
-    const LOCAL_KEY = "board_game_live_tracker_state_v2";
+    const LOCAL_KEY = "board_game_live_tracker_state_v3";
 
     function defaultKarakState() {
       return {
@@ -518,11 +553,16 @@
     let sessions = [];
     let currentSessionId = null;
     let activeTab = "karak";
+    let activeRoomCode = "";
     let state = {
       karak: defaultKarakState(),
       gloomhaven_2e: defaultGhState()
     };
     let saveTimer = null;
+
+    function normalizeRoom(val) {
+      return (val || "").trim().toUpperCase();
+    }
 
     // ---- SYNC & PERSISTENCE ----
     function setSyncStatus(text, cls = "") {
@@ -535,6 +575,7 @@
       localStorage.setItem(LOCAL_KEY, JSON.stringify({
         currentSessionId,
         activeTab,
+        activeRoomCode,
         state
       }));
     }
@@ -547,6 +588,7 @@
         if (parsed.state) state = parsed.state;
         if (parsed.currentSessionId) currentSessionId = parsed.currentSessionId;
         if (parsed.activeTab) activeTab = parsed.activeTab;
+        if (typeof parsed.activeRoomCode === "string") activeRoomCode = parsed.activeRoomCode;
       } catch (e) {}
     }
 
@@ -585,10 +627,16 @@
 
     async function fetchSessions() {
       setSyncStatus("Syncing…", "saving");
-      const { data, error } = await sb
+      let query = sb
         .from("game_sessions")
         .select("*")
         .order("updated_at", { ascending: false });
+
+      if (activeRoomCode) {
+        query = query.eq("room_code", activeRoomCode);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error(error);
@@ -600,7 +648,9 @@
       renderSessionDropdown();
 
       if (sessions.length === 0) {
-        setSyncStatus("No cloud sessions yet", "ok");
+        currentSessionId = null;
+        renderSessionMeta();
+        setSyncStatus(activeRoomCode ? `Room ${activeRoomCode}: empty` : "No cloud sessions yet", "ok");
         return;
       }
 
@@ -640,8 +690,9 @@
           opt.value = s.id;
           const date = s.updated_at ? new Date(s.updated_at).toLocaleDateString() : "";
           const gameLabel = s.game_type === "gloomhaven_2e" ? "GH2e" : "Karak";
+          const roomTag = s.room_code ? `[${s.room_code}] ` : "";
           const grp = s.group_name ? ` · ${s.group_name}` : "";
-          opt.textContent = `${s.session_name} (${gameLabel}${grp}) — ${date}`;
+          opt.textContent = `${roomTag}${s.session_name} (${gameLabel}${grp}) — ${date}`;
           og.appendChild(opt);
         });
         sel.appendChild(og);
@@ -653,7 +704,9 @@
       if (!sessions.length) {
         const opt = document.createElement("option");
         opt.value = "";
-        opt.textContent = "No saved sessions — click + New Session";
+        opt.textContent = activeRoomCode
+          ? `No sessions in room "${activeRoomCode}" — click + New Session`
+          : "No saved sessions — click + New Session";
         sel.appendChild(opt);
       }
     }
@@ -663,7 +716,9 @@
       const s = sessions.find(x => x.id === currentSessionId);
       const archBtn = document.getElementById("archiveBtn");
       if (!s) {
-        meta.textContent = "Working in local preview mode. Create a session to sync to Supabase.";
+        meta.textContent = activeRoomCode
+          ? `Filtering by Room Code: ${activeRoomCode}. Click + New Session to start a game in this room.`
+          : "Working in local preview mode. Create a session to sync to Supabase.";
         archBtn.disabled = true;
         return;
       }
@@ -671,6 +726,7 @@
       archBtn.textContent = s.status === "archived" ? "Restore" : "Archive";
       const updated = s.updated_at ? new Date(s.updated_at).toLocaleString() : "—";
       meta.innerHTML = `
+        <span><strong>Room:</strong> ${escapeHtml(s.room_code || "None")}</span>
         <span><strong>Group:</strong> ${escapeHtml(s.group_name || "—")}</span>
         <span><strong>Location:</strong> ${escapeHtml(s.location || "—")}</span>
         <span><strong>Status:</strong> ${escapeHtml(s.status || "active")}</span>
@@ -683,6 +739,45 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[m]));
     }
+
+    // ---- ROOM CODE EVENTS ----
+    function applyRoomFilter(code) {
+      activeRoomCode = normalizeRoom(code);
+      document.getElementById("roomCodeInput").value = activeRoomCode;
+      const url = new URL(window.location.href);
+      if (activeRoomCode) url.searchParams.set("room", activeRoomCode);
+      else url.searchParams.delete("room");
+      window.history.replaceState({}, "", url.toString());
+      saveLocal();
+      fetchSessions();
+    }
+
+    document.getElementById("applyRoomBtn").addEventListener("click", () => {
+      applyRoomFilter(document.getElementById("roomCodeInput").value);
+    });
+
+    document.getElementById("roomCodeInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") applyRoomFilter(e.target.value);
+    });
+
+    document.getElementById("clearRoomBtn").addEventListener("click", () => {
+      applyRoomFilter("");
+    });
+
+    document.getElementById("copyRoomLinkBtn").addEventListener("click", async () => {
+      const url = new URL(window.location.href);
+      if (activeRoomCode) url.searchParams.set("room", activeRoomCode);
+      else url.searchParams.delete("room");
+      try {
+        await navigator.clipboard.writeText(url.toString());
+        const btn = document.getElementById("copyRoomLinkBtn");
+        const old = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = old; }, 1400);
+      } catch (e) {
+        prompt("Copy this link:", url.toString());
+      }
+    });
 
     // ---- TABS ----
     function switchTab(tab, persist = true) {
@@ -1024,6 +1119,7 @@
     const modal = document.getElementById("newSessionModal");
     document.getElementById("newSessionBtn").addEventListener("click", () => {
       document.getElementById("nsGame").value = activeTab;
+      document.getElementById("nsRoom").value = activeRoomCode;
       document.getElementById("nsName").value = "";
       document.getElementById("nsGroup").value = "";
       document.getElementById("nsLocation").value = "";
@@ -1032,6 +1128,7 @@
     document.getElementById("nsCancel").addEventListener("click", () => modal.classList.remove("open"));
     document.getElementById("nsCreate").addEventListener("click", async () => {
       const game_type = document.getElementById("nsGame").value;
+      const room_code = normalizeRoom(document.getElementById("nsRoom").value);
       const session_name = document.getElementById("nsName").value.trim() || "Untitled Session";
       const group_name = document.getElementById("nsGroup").value.trim();
       const location = document.getElementById("nsLocation").value.trim();
@@ -1040,7 +1137,7 @@
       setSyncStatus("Creating…", "saving");
       const { data, error } = await sb
         .from("game_sessions")
-        .insert([{ game_type, session_name, group_name, location, status: "active", state_json: initial }])
+        .insert([{ game_type, room_code, session_name, group_name, location, status: "active", state_json: initial }])
         .select()
         .single();
 
@@ -1048,6 +1145,11 @@
         alert("Could not create session in Supabase: " + error.message);
         setSyncStatus("Error", "offline");
         return;
+      }
+
+      if (room_code && room_code !== activeRoomCode) {
+        activeRoomCode = room_code;
+        document.getElementById("roomCodeInput").value = activeRoomCode;
       }
 
       sessions.unshift(data);
@@ -1064,1077 +1166,10 @@
 
     // ---- INIT ----
     loadLocal();
-    switchTab(activeTab, false);
-    renderAll();
-    fetchSessions();
-  </script>
-</body>
-</html><!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Board Game Live Tracker</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <style>
-    :root {
-      --bg: #12100e;
-      --surface: #1c1915;
-      --surface-2: #26211b;
-      --border: #3d352a;
-      --text: #f3e9d2;
-      --muted: #a69984;
-      --gold: #d4a34a;
-      --gold-dim: #8c6a2d;
-      --danger: #c94a4a;
-      --ok: #4d9e6b;
-      --info: #4a82b5;
-      --radius: 12px;
-    }
+    const urlRoom = new URLSearchParams(window.location.search).get("room");
+    if (urlRoom) activeRoomCode = normalizeRoom(urlRoom);
+    document.getElementById("roomCodeInput").value = activeRoomCode;
 
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding-bottom: 60px;
-    }
-
-    h1, h2, h3 {
-      font-family: Georgia, "Times New Roman", serif;
-      margin: 0;
-      font-weight: 600;
-      letter-spacing: 0.3px;
-    }
-
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 16px;
-    }
-
-    /* Header & Cloud Bar */
-    .topbar {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .topbar-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .topbar-head h1 {
-      font-size: 1.35rem;
-      color: var(--gold);
-    }
-
-    .sync-badge {
-      font-size: 0.8rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--muted);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .sync-badge.ok { border-color: var(--ok); color: #9de0b5; }
-    .sync-badge.saving { border-color: var(--gold); color: var(--gold); }
-    .sync-badge.offline { border-color: var(--danger); color: #f29d9d; }
-
-    .session-controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-
-    select, input, textarea, button {
-      font: inherit;
-      color: var(--text);
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 11px;
-    }
-
-    select:focus, input:focus, textarea:focus {
-      outline: none;
-      border-color: var(--gold);
-    }
-
-    .session-select {
-      flex: 1 1 260px;
-      min-width: 220px;
-    }
-
-    button {
-      cursor: pointer;
-      transition: background 0.15s, border-color 0.15s, transform 0.05s;
-      font-weight: 500;
-    }
-    button:hover { border-color: var(--gold); background: #2f2820; }
-    button:active { transform: translateY(1px); }
-
-    .btn-gold {
-      background: var(--gold-dim);
-      border-color: var(--gold);
-      color: #fff8e7;
-    }
-    .btn-gold:hover { background: #a37b34; }
-
-    .btn-danger {
-      border-color: #7d3333;
-      color: #f4a4a4;
-    }
-    .btn-danger:hover { border-color: var(--danger); background: #3b1c1c; }
-
-    .btn-sm { padding: 5px 9px; font-size: 0.85rem; }
-
-    .session-meta {
-      font-size: 0.85rem;
-      color: var(--muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-    }
-
-    /* Tabs */
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-    .tab-btn {
-      flex: 1;
-      padding: 12px;
-      font-size: 1rem;
-      font-family: Georgia, serif;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-    }
-    .tab-btn.active {
-      background: var(--surface-2);
-      border-color: var(--gold);
-      color: var(--gold);
-    }
-
-    .panel { display: none; }
-    .panel.active { display: block; }
-
-    /* Cards & Grids */
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      margin-bottom: 14px;
-    }
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 10px;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      gap: 12px;
-    }
-
-    /* Karak */
-    .player-card.leader { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(212,163,74,0.35); }
-    .player-card.unconscious { border-color: var(--danger); opacity: 0.88; }
-
-    .badge {
-      font-size: 0.72rem;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-    }
-    .badge-leader { background: var(--gold-dim); color: #fff6dc; }
-    .badge-dead { background: var(--danger); color: #fff; }
-    .badge-curse { background: #5a2b6e; color: #f0d4ff; }
-
-    .hp-row {
-      display: flex;
-      gap: 6px;
-      margin: 10px 0;
-    }
-    .hp-token {
-      flex: 1;
-      height: 38px;
-      font-size: 1.15rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #2b1d1d;
-      border: 1px solid #6b3535;
-      border-radius: 8px;
-    }
-    .hp-token.alive { background: #4a1e1e; border-color: #d95f5f; }
-
-    .stat-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 6px 0;
-      border-top: 1px solid #2b251e;
-      font-size: 0.92rem;
-    }
-    .stepper {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .stepper span { min-width: 28px; text-align: center; font-weight: 600; }
-
-    .spells-row {
-      display: flex;
-      gap: 6px;
-      flex: 1;
-      margin-left: 10px;
-    }
-    .spells-row input {
-      width: 100%;
-      padding: 5px 7px;
-      font-size: 0.8rem;
-    }
-
-    details.reminder summary {
-      cursor: pointer;
-      color: var(--gold);
-      font-weight: 600;
-      user-select: none;
-    }
-    details.reminder ul {
-      margin: 8px 0 0;
-      padding-left: 18px;
-      color: var(--muted);
-      font-size: 0.9rem;
-      line-height: 1.5;
-    }
-
-    /* Gloomhaven 2e */
-    .elements-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-      gap: 8px;
-    }
-    .el-btn {
-      padding: 10px 8px;
-      text-align: center;
-      border-radius: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .el-btn .state { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
-    .el-btn.waning { border-color: var(--gold); background: #2d2618; }
-    .el-btn.strong { border-color: #ffd166; background: #423314; box-shadow: 0 0 10px rgba(255,209,102,0.28); }
-    .el-btn.strong .state { color: #ffd166; font-weight: 700; }
-
-    .entity-card.active-turn {
-      border-color: var(--gold);
-      box-shadow: 0 0 0 1px var(--gold);
-    }
-
-    .hp-bar-wrap {
-      height: 8px;
-      background: #2b251e;
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 8px 0;
-    }
-    .hp-bar {
-      height: 100%;
-      background: var(--ok);
-      transition: width 0.2s;
-    }
-    .hp-bar.low { background: var(--danger); }
-
-    .cond-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin-top: 8px;
-    }
-    .cond-pill {
-      font-size: 0.74rem;
-      padding: 4px 8px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    .cond-pill.on {
-      background: #4e2a2a;
-      border-color: #e06c6c;
-      color: #fff;
-      font-weight: 600;
-    }
-
-    textarea {
-      width: 100%;
-      min-height: 100px;
-      resize: vertical;
-    }
-
-    /* Modal */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.72);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 100;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      width: 100%;
-      max-width: 440px;
-      background: var(--surface);
-      border: 1px solid var(--gold-dim);
-      border-radius: var(--radius);
-      padding: 18px;
-    }
-    .modal h2 { color: var(--gold); margin-bottom: 12px; }
-    .field { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
-    .field label { font-size: 0.85rem; color: var(--muted); }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <!-- Top Cloud Session Bar -->
-    <div class="topbar">
-      <div class="topbar-head">
-        <h1>Board Game Live Tracker</h1>
-        <span id="syncBadge" class="sync-badge">Connecting…</span>
-      </div>
-
-      <div class="session-controls">
-        <select id="sessionSelect" class="session-select" aria-label="Select saved session"></select>
-        <button id="newSessionBtn" class="btn-gold">+ New Session</button>
-        <button id="archiveBtn">Archive</button>
-        <button id="refreshBtn">Refresh</button>
-      </div>
-
-      <div id="sessionMeta" class="session-meta"></div>
-    </div>
-
-    <!-- Game Tabs -->
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="karak">Karak</button>
-      <button class="tab-btn" data-tab="gloomhaven_2e">Gloomhaven 2e</button>
-    </div>
-
-    <!-- KARAK PANEL -->
-    <section id="panel-karak" class="panel active">
-      <div class="card">
-        <details class="reminder">
-          <summary>Quick Turn Sequence Reminder</summary>
-          <ul>
-            <li>Move up to 4 spaces (flip a new tile if moving onto an empty edge; stop there).</li>
-            <li>If you reveal a monster: roll 2 dice + weapon bonus + any spells. Win to loot; tie does nothing; lose 1 HP.</li>
-            <li>If you reveal a treasure chest and hold a key: discard the key to claim the treasure.</li>
-            <li>At 0 HP you are Unconscious—skip your next turn, then return to 5 HP.</li>
-          </ul>
-        </details>
-      </div>
-
-      <div class="card-header">
-        <h2>Players</h2>
-        <div style="display:flex; gap:8px;">
-          <button id="addKarakPlayerBtn" class="btn-sm">+ Add Player</button>
-          <button id="resetKarakBtn" class="btn-sm btn-danger">Reset Karak Game</button>
-        </div>
-      </div>
-
-      <div id="karakPlayers" class="grid-2"></div>
-    </section>
-
-    <!-- GLOOMHAVEN 2E PANEL -->
-    <section id="panel-gloomhaven_2e" class="panel">
-      <div class="card">
-        <div class="card-header">
-          <h2>Round <span id="ghRound">1</span></h2>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="ghPrevRound" class="btn-sm">− Round</button>
-            <button id="ghNextRound" class="btn-sm btn-gold">Next Round →</button>
-          </div>
-        </div>
-        <div id="ghElements" class="elements-grid"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h2>Turn Order & Initiative</h2>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="ghAddEntityBtn" class="btn-sm">+ Add</button>
-            <button id="ghSortBtn" class="btn-sm">Sort</button>
-            <button id="ghPrevTurnBtn" class="btn-sm">← Prev</button>
-            <button id="ghNextTurnBtn" class="btn-sm btn-gold">Next Turn →</button>
-          </div>
-        </div>
-        <div id="ghEntities" class="grid-2"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h2>Scenario Log & Notes</h2>
-        </div>
-        <textarea id="ghNotes" placeholder="Scenario number, goal, chests looted, or where you left off…"></textarea>
-      </div>
-    </section>
-  </div>
-
-  <!-- New Session Modal -->
-  <div id="newSessionModal" class="modal-backdrop">
-    <div class="modal">
-      <h2>New Game Session</h2>
-      <div class="field">
-        <label for="nsGame">Game</label>
-        <select id="nsGame">
-          <option value="karak">Karak</option>
-          <option value="gloomhaven_2e">Gloomhaven 2e</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="nsName">Session Name</label>
-        <input id="nsName" type="text" placeholder="e.g. Friday Crew – Gloomhaven" />
-      </div>
-      <div class="field">
-        <label for="nsGroup">Group Name</label>
-        <input id="nsGroup" type="text" placeholder="e.g. Work Friends" />
-      </div>
-      <div class="field">
-        <label for="nsLocation">Location</label>
-        <input id="nsLocation" type="text" placeholder="e.g. Home / Dover" />
-      </div>
-      <div class="modal-actions">
-        <button id="nsCancel">Cancel</button>
-        <button id="nsCreate" class="btn-gold">Create Session</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    // ---- SUPABASE CONFIG ----
-    const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_48mfyPkVyo0JF0EyjlknBw_q2B0kNc_";
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    const KARAK_HEROES = [
-      "Horan the Warrior",
-      "Aderyn the Thief",
-      "Argentus the Wizard",
-      "Taia the Oracle",
-      "Victorius the Swordsman",
-      "Lord Xanros the Warlock"
-    ];
-
-    const GH_ELEMENTS = ["Fire", "Ice", "Air", "Earth", "Light", "Dark"];
-    const GH_CONDITIONS = [
-      "Poison", "Wound", "Stun", "Muddle", "Immobilize",
-      "Disarm", "Regenerate", "Strengthen", "Invisible"
-    ];
-
-    const LOCAL_KEY = "board_game_live_tracker_state_v2";
-
-    function defaultKarakState() {
-      return {
-        players: [
-          { name: "Player 1", hero: KARAK_HEROES[0], hp: 5, cursed: false, weapon: 0, keys: 0, spells: ["", "", ""], treasure: 0 },
-          { name: "Player 2", hero: KARAK_HEROES[1], hp: 5, cursed: false, weapon: 0, keys: 0, spells: ["", "", ""], treasure: 0 }
-        ]
-      };
-    }
-
-    function defaultGhState() {
-      return {
-        round: 1,
-        turnIndex: 0,
-        elements: { Fire: "inert", Ice: "inert", Air: "inert", Earth: "inert", Light: "inert", Dark: "inert" },
-        entities: [
-          { name: "Hero 1", init: 25, hp: 10, maxHp: 10, conditions: [] },
-          { name: "Monster A", init: 50, hp: 6, maxHp: 6, conditions: [] }
-        ],
-        notes: ""
-      };
-    }
-
-    let sessions = [];
-    let currentSessionId = null;
-    let activeTab = "karak";
-    let state = {
-      karak: defaultKarakState(),
-      gloomhaven_2e: defaultGhState()
-    };
-    let saveTimer = null;
-
-    // ---- SYNC & PERSISTENCE ----
-    function setSyncStatus(text, cls = "") {
-      const badge = document.getElementById("syncBadge");
-      badge.textContent = text;
-      badge.className = "sync-badge " + cls;
-    }
-
-    function saveLocal() {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify({
-        currentSessionId,
-        activeTab,
-        state
-      }));
-    }
-
-    function loadLocal() {
-      try {
-        const raw = localStorage.getItem(LOCAL_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed.state) state = parsed.state;
-        if (parsed.currentSessionId) currentSessionId = parsed.currentSessionId;
-        if (parsed.activeTab) activeTab = parsed.activeTab;
-      } catch (e) {}
-    }
-
-    function scheduleSave() {
-      saveLocal();
-      if (!currentSessionId) {
-        setSyncStatus("Local only", "offline");
-        return;
-      }
-      setSyncStatus("Saving…", "saving");
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => {
-        const payload = state[activeTab];
-        const { error } = await sb
-          .from("game_sessions")
-          .update({
-            state_json: payload,
-            updated_at: new Date().toISOString()
-          })
-          .eq("id", currentSessionId);
-
-        if (error) {
-          console.error(error);
-          setSyncStatus("Offline / Local", "offline");
-        } else {
-          const s = sessions.find(x => x.id === currentSessionId);
-          if (s) {
-            s.state_json = payload;
-            s.updated_at = new Date().toISOString();
-          }
-          setSyncStatus("Synced", "ok");
-          renderSessionMeta();
-        }
-      }, 600);
-    }
-
-    async function fetchSessions() {
-      setSyncStatus("Syncing…", "saving");
-      const { data, error } = await sb
-        .from("game_sessions")
-        .select("*")
-        .order("updated_at", { ascending: false });
-
-      if (error) {
-        console.error(error);
-        setSyncStatus("Offline / Local", "offline");
-        return;
-      }
-
-      sessions = data || [];
-      renderSessionDropdown();
-
-      if (sessions.length === 0) {
-        setSyncStatus("No cloud sessions yet", "ok");
-        return;
-      }
-
-      const found = sessions.find(s => s.id === currentSessionId);
-      const target = found || sessions[0];
-      loadSessionIntoUI(target);
-      setSyncStatus("Synced", "ok");
-    }
-
-    function loadSessionIntoUI(session) {
-      if (!session) return;
-      currentSessionId = session.id;
-      activeTab = session.game_type === "gloomhaven_2e" ? "gloomhaven_2e" : "karak";
-      if (session.state_json) {
-        state[activeTab] = session.state_json;
-      }
-      document.getElementById("sessionSelect").value = session.id;
-      switchTab(activeTab, false);
-      renderAll();
-      renderSessionMeta();
-      saveLocal();
-    }
-
-    function renderSessionDropdown() {
-      const sel = document.getElementById("sessionSelect");
-      sel.innerHTML = "";
-
-      const active = sessions.filter(s => s.status !== "archived");
-      const archived = sessions.filter(s => s.status === "archived");
-
-      const addGroup = (label, list) => {
-        if (!list.length) return;
-        const og = document.createElement("optgroup");
-        og.label = label;
-        list.forEach(s => {
-          const opt = document.createElement("option");
-          opt.value = s.id;
-          const date = s.updated_at ? new Date(s.updated_at).toLocaleDateString() : "";
-          const gameLabel = s.game_type === "gloomhaven_2e" ? "GH2e" : "Karak";
-          const grp = s.group_name ? ` · ${s.group_name}` : "";
-          opt.textContent = `${s.session_name} (${gameLabel}${grp}) — ${date}`;
-          og.appendChild(opt);
-        });
-        sel.appendChild(og);
-      };
-
-      addGroup("Active Sessions", active);
-      addGroup("Archived", archived);
-
-      if (!sessions.length) {
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = "No saved sessions — click + New Session";
-        sel.appendChild(opt);
-      }
-    }
-
-    function renderSessionMeta() {
-      const meta = document.getElementById("sessionMeta");
-      const s = sessions.find(x => x.id === currentSessionId);
-      const archBtn = document.getElementById("archiveBtn");
-      if (!s) {
-        meta.textContent = "Working in local preview mode. Create a session to sync to Supabase.";
-        archBtn.disabled = true;
-        return;
-      }
-      archBtn.disabled = false;
-      archBtn.textContent = s.status === "archived" ? "Restore" : "Archive";
-      const updated = s.updated_at ? new Date(s.updated_at).toLocaleString() : "—";
-      meta.innerHTML = `
-        <span><strong>Group:</strong> ${escapeHtml(s.group_name || "—")}</span>
-        <span><strong>Location:</strong> ${escapeHtml(s.location || "—")}</span>
-        <span><strong>Status:</strong> ${escapeHtml(s.status || "active")}</span>
-        <span><strong>Updated:</strong> ${updated}</span>
-      `;
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, m => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
-    }
-
-    // ---- TABS ----
-    function switchTab(tab, persist = true) {
-      activeTab = tab;
-      document.querySelectorAll(".tab-btn").forEach(b => {
-        b.classList.toggle("active", b.dataset.tab === tab);
-      });
-      document.querySelectorAll(".panel").forEach(p => {
-        p.classList.toggle("active", p.id === `panel-${tab}`);
-      });
-      if (persist) saveLocal();
-    }
-
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-    });
-
-    // ---- KARAK RENDER ----
-    function renderKarak() {
-      const wrap = document.getElementById("karakPlayers");
-      wrap.innerHTML = "";
-      const players = state.karak.players || [];
-      const maxTreasure = Math.max(0, ...players.map(p => p.treasure || 0));
-
-      players.forEach((p, idx) => {
-        const isLeader = maxTreasure > 0 && p.treasure === maxTreasure;
-        const isDead = p.hp <= 0;
-        const card = document.createElement("div");
-        card.className = `card player-card ${isLeader ? "leader" : ""} ${isDead ? "unconscious" : ""}`;
-
-        const heroOpts = KARAK_HEROES.map(h =>
-          `<option value="${escapeHtml(h)}" ${p.hero === h ? "selected" : ""}>${escapeHtml(h)}</option>`
-        ).join("");
-
-        let hpHtml = "";
-        for (let i = 1; i <= 5; i++) {
-          const alive = i <= p.hp;
-          hpHtml += `<button class="hp-token ${alive ? "alive" : ""}" data-hp="${i}">${alive ? "❤️" : "💀"}</button>`;
-        }
-
-        card.innerHTML = `
-          <div class="card-header">
-            <input type="text" value="${escapeHtml(p.name)}" data-field="name" style="font-weight:600; flex:1; min-width:110px;" />
-            <div style="display:flex; gap:5px; align-items:center;">
-              ${isLeader ? `<span class="badge badge-leader">Leader</span>` : ""}
-              ${isDead ? `<span class="badge badge-dead">Unconscious — Skip Turn</span>` : ""}
-              ${p.cursed ? `<span class="badge badge-curse">Cursed</span>` : ""}
-              <button class="btn-sm btn-danger" data-remove="${idx}" title="Remove player">✕</button>
-            </div>
-          </div>
-
-          <select data-field="hero" style="width:100%; margin-bottom:6px;">${heroOpts}</select>
-          <div class="hp-row">${hpHtml}</div>
-
-          <div class="stat-row">
-            <span>Karak's Curse</span>
-            <button class="btn-sm" data-toggle-curse="${idx}">${p.cursed ? "Active (Clear)" : "Not Cursed"}</button>
-          </div>
-
-          <div class="stat-row">
-            <span>Weapon Bonus</span>
-            <div class="stepper">
-              <button class="btn-sm" data-step="weapon:-1">−</button>
-              <span>+${p.weapon}</span>
-              <button class="btn-sm" data-step="weapon:1">+</button>
-            </div>
-          </div>
-
-          <div class="stat-row">
-            <span>Keys</span>
-            <div class="stepper">
-              <button class="btn-sm" data-step="keys:-1">−</button>
-              <span>${p.keys}</span>
-              <button class="btn-sm" data-step="keys:1">+</button>
-            </div>
-          </div>
-
-          <div class="stat-row">
-            <span>Spells</span>
-            <div class="spells-row">
-              <input type="text" placeholder="Spell 1" value="${escapeHtml(p.spells?.[0] || "")}" data-spell="0" />
-              <input type="text" placeholder="Spell 2" value="${escapeHtml(p.spells?.[1] || "")}" data-spell="1" />
-              <input type="text" placeholder="Spell 3" value="${escapeHtml(p.spells?.[2] || "")}" data-spell="2" />
-            </div>
-          </div>
-
-          <div class="stat-row">
-            <span>Treasure Points</span>
-            <div class="stepper">
-              <button class="btn-sm" data-treasure="-1">−1</button>
-              <span>${p.treasure}</span>
-              <button class="btn-sm" data-treasure="1">+1</button>
-              <button class="btn-sm" data-treasure="2">+2</button>
-              <button class="btn-sm" data-treasure="3">+3</button>
-            </div>
-          </div>
-        `;
-
-        card.querySelector('[data-field="name"]').addEventListener("input", e => {
-          p.name = e.target.value; scheduleSave();
-        });
-        card.querySelector('[data-field="hero"]').addEventListener("change", e => {
-          p.hero = e.target.value; scheduleSave();
-        });
-        card.querySelectorAll("[data-hp]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const val = Number(btn.dataset.hp);
-            p.hp = (p.hp === val) ? val - 1 : val;
-            renderKarak(); scheduleSave();
-          });
-        });
-        card.querySelector("[data-toggle-curse]").addEventListener("click", () => {
-          p.cursed = !p.cursed; renderKarak(); scheduleSave();
-        });
-        card.querySelectorAll("[data-step]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            const [key, delta] = btn.dataset.step.split(":");
-            const next = (p[key] || 0) + Number(delta);
-            p[key] = key === "weapon" ? Math.max(0, Math.min(6, next)) : Math.max(0, next);
-            renderKarak(); scheduleSave();
-          });
-        });
-        card.querySelectorAll("[data-spell]").forEach(inp => {
-          inp.addEventListener("input", e => {
-            if (!p.spells) p.spells = ["", "", ""];
-            p.spells[Number(inp.dataset.spell)] = e.target.value;
-            scheduleSave();
-          });
-        });
-        card.querySelectorAll("[data-treasure]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            p.treasure = Math.max(0, (p.treasure || 0) + Number(btn.dataset.treasure));
-            renderKarak(); scheduleSave();
-          });
-        });
-        card.querySelector("[data-remove]").addEventListener("click", () => {
-          state.karak.players.splice(idx, 1);
-          renderKarak(); scheduleSave();
-        });
-
-        wrap.appendChild(card);
-      });
-    }
-
-    document.getElementById("addKarakPlayerBtn").addEventListener("click", () => {
-      if (state.karak.players.length >= 6) return;
-      const n = state.karak.players.length + 1;
-      state.karak.players.push({
-        name: `Player ${n}`,
-        hero: KARAK_HEROES[(n - 1) % KARAK_HEROES.length],
-        hp: 5, cursed: false, weapon: 0, keys: 0, spells: ["", "", ""], treasure: 0
-      });
-      renderKarak(); scheduleSave();
-    });
-
-    document.getElementById("resetKarakBtn").addEventListener("click", () => {
-      if (!confirm("Reset all Karak players' HP, curse, items, and treasures?")) return;
-      state.karak.players.forEach(p => {
-        p.hp = 5; p.cursed = false; p.weapon = 0; p.keys = 0; p.spells = ["", "", ""]; p.treasure = 0;
-      });
-      renderKarak(); scheduleSave();
-    });
-
-    // ---- GLOOMHAVEN 2E RENDER ----
-    function renderGh() {
-      const gh = state.gloomhaven_2e;
-      document.getElementById("ghRound").textContent = gh.round || 1;
-
-      const elWrap = document.getElementById("ghElements");
-      elWrap.innerHTML = "";
-      GH_ELEMENTS.forEach(el => {
-        const st = gh.elements?.[el] || "inert";
-        const btn = document.createElement("button");
-        btn.className = `el-btn ${st}`;
-        btn.innerHTML = `<strong>${el}</strong><span class="state">${st}</span>`;
-        btn.addEventListener("click", () => {
-          const order = ["inert", "strong", "waning"];
-          gh.elements[el] = order[(order.indexOf(st) + 1) % order.length];
-          renderGh(); scheduleSave();
-        });
-        elWrap.appendChild(btn);
-      });
-
-      const entWrap = document.getElementById("ghEntities");
-      entWrap.innerHTML = "";
-      const entities = gh.entities || [];
-      if (gh.turnIndex >= entities.length) gh.turnIndex = 0;
-
-      entities.forEach((ent, idx) => {
-        const card = document.createElement("div");
-        card.className = `card entity-card ${idx === gh.turnIndex ? "active-turn" : ""}`;
-        const pct = ent.maxHp > 0 ? Math.max(0, Math.min(100, (ent.hp / ent.maxHp) * 100)) : 0;
-
-        const condHtml = GH_CONDITIONS.map(c => {
-          const on = (ent.conditions || []).includes(c);
-          return `<button class="cond-pill ${on ? "on" : ""}" data-cond="${c}">${c}</button>`;
-        }).join("");
-
-        card.innerHTML = `
-          <div class="card-header">
-            <input type="text" value="${escapeHtml(ent.name)}" data-ef="name" style="font-weight:600; flex:1; min-width:110px;" />
-            <label style="font-size:0.8rem; color:var(--muted);">Init
-              <input type="number" value="${ent.init}" data-ef="init" style="width:62px; padding:4px 6px;" />
-            </label>
-            <button class="btn-sm btn-danger" data-eremove="${idx}">✕</button>
-          </div>
-
-          <div class="hp-bar-wrap"><div class="hp-bar ${pct <= 30 ? "low" : ""}" style="width:${pct}%"></div></div>
-
-          <div class="stat-row">
-            <span>HP</span>
-            <div class="stepper">
-              <button class="btn-sm" data-ehp="-1">−</button>
-              <span>${ent.hp} / ${ent.maxHp}</span>
-              <button class="btn-sm" data-ehp="1">+</button>
-              <button class="btn-sm" data-emax="-1" title="Decrease max HP">M−</button>
-              <button class="btn-sm" data-emax="1" title="Increase max HP">M+</button>
-            </div>
-          </div>
-
-          <div class="cond-wrap">${condHtml}</div>
-        `;
-
-        card.querySelector('[data-ef="name"]').addEventListener("input", e => {
-          ent.name = e.target.value; scheduleSave();
-        });
-        card.querySelector('[data-ef="init"]').addEventListener("change", e => {
-          ent.init = Number(e.target.value) || 0; scheduleSave();
-        });
-        card.querySelectorAll("[data-ehp]").forEach(b => {
-          b.addEventListener("click", () => {
-            ent.hp = Math.max(0, Math.min(ent.maxHp, ent.hp + Number(b.dataset.ehp)));
-            renderGh(); scheduleSave();
-          });
-        });
-        card.querySelectorAll("[data-emax]").forEach(b => {
-          b.addEventListener("click", () => {
-            ent.maxHp = Math.max(1, ent.maxHp + Number(b.dataset.emax));
-            if (ent.hp > ent.maxHp) ent.hp = ent.maxHp;
-            renderGh(); scheduleSave();
-          });
-        });
-        card.querySelectorAll("[data-cond]").forEach(b => {
-          b.addEventListener("click", () => {
-            if (!ent.conditions) ent.conditions = [];
-            const c = b.dataset.cond;
-            const i = ent.conditions.indexOf(c);
-            if (i >= 0) ent.conditions.splice(i, 1);
-            else ent.conditions.push(c);
-            renderGh(); scheduleSave();
-          });
-        });
-        card.querySelector("[data-eremove]").addEventListener("click", () => {
-          gh.entities.splice(idx, 1);
-          renderGh(); scheduleSave();
-        });
-
-        entWrap.appendChild(card);
-      });
-
-      const notes = document.getElementById("ghNotes");
-      if (notes.value !== (gh.notes || "")) notes.value = gh.notes || "";
-    }
-
-    document.getElementById("ghNextRound").addEventListener("click", () => {
-      const gh = state.gloomhaven_2e;
-      gh.round = (gh.round || 1) + 1;
-      gh.turnIndex = 0;
-      GH_ELEMENTS.forEach(el => {
-        if (gh.elements[el] === "strong") gh.elements[el] = "waning";
-        else if (gh.elements[el] === "waning") gh.elements[el] = "inert";
-      });
-      renderGh(); scheduleSave();
-    });
-
-    document.getElementById("ghPrevRound").addEventListener("click", () => {
-      state.gloomhaven_2e.round = Math.max(1, (state.gloomhaven_2e.round || 1) - 1);
-      renderGh(); scheduleSave();
-    });
-
-    document.getElementById("ghAddEntityBtn").addEventListener("click", () => {
-      state.gloomhaven_2e.entities.push({
-        name: `Unit ${state.gloomhaven_2e.entities.length + 1}`,
-        init: 50, hp: 8, maxHp: 8, conditions: []
-      });
-      renderGh(); scheduleSave();
-    });
-
-    document.getElementById("ghSortBtn").addEventListener("click", () => {
-      state.gloomhaven_2e.entities.sort((a, b) => (a.init || 0) - (b.init || 0));
-      state.gloomhaven_2e.turnIndex = 0;
-      renderGh(); scheduleSave();
-    });
-
-    document.getElementById("ghPrevTurnBtn").addEventListener("click", () => {
-      const len = state.gloomhaven_2e.entities.length;
-      if (!len) return;
-      state.gloomhaven_2e.turnIndex = (state.gloomhaven_2e.turnIndex - 1 + len) % len;
-      renderGh(); scheduleSave();
-    });
-
-    document.getElementById("ghNextTurnBtn").addEventListener("click", () => {
-      const len = state.gloomhaven_2e.entities.length;
-      if (!len) return;
-      state.gloomhaven_2e.turnIndex = (state.gloomhaven_2e.turnIndex + 1) % len;
-      renderGh(); scheduleSave();
-    });
-
-    document.getElementById("ghNotes").addEventListener("input", e => {
-      state.gloomhaven_2e.notes = e.target.value;
-      scheduleSave();
-    });
-
-    // ---- SESSION BAR EVENTS ----
-    document.getElementById("sessionSelect").addEventListener("change", e => {
-      const s = sessions.find(x => x.id === e.target.value);
-      if (s) loadSessionIntoUI(s);
-    });
-
-    document.getElementById("refreshBtn").addEventListener("click", fetchSessions);
-
-    document.getElementById("archiveBtn").addEventListener("click", async () => {
-      const s = sessions.find(x => x.id === currentSessionId);
-      if (!s) return;
-      const nextStatus = s.status === "archived" ? "active" : "archived";
-      const { error } = await sb
-        .from("game_sessions")
-        .update({ status: nextStatus, updated_at: new Date().toISOString() })
-        .eq("id", s.id);
-      if (!error) {
-        s.status = nextStatus;
-        renderSessionDropdown();
-        document.getElementById("sessionSelect").value = s.id;
-        renderSessionMeta();
-      }
-    });
-
-    // Modal
-    const modal = document.getElementById("newSessionModal");
-    document.getElementById("newSessionBtn").addEventListener("click", () => {
-      document.getElementById("nsGame").value = activeTab;
-      document.getElementById("nsName").value = "";
-      document.getElementById("nsGroup").value = "";
-      document.getElementById("nsLocation").value = "";
-      modal.classList.add("open");
-    });
-    document.getElementById("nsCancel").addEventListener("click", () => modal.classList.remove("open"));
-    document.getElementById("nsCreate").addEventListener("click", async () => {
-      const game_type = document.getElementById("nsGame").value;
-      const session_name = document.getElementById("nsName").value.trim() || "Untitled Session";
-      const group_name = document.getElementById("nsGroup").value.trim();
-      const location = document.getElementById("nsLocation").value.trim();
-      const initial = game_type === "gloomhaven_2e" ? defaultGhState() : defaultKarakState();
-
-      setSyncStatus("Creating…", "saving");
-      const { data, error } = await sb
-        .from("game_sessions")
-        .insert([{ game_type, session_name, group_name, location, status: "active", state_json: initial }])
-        .select()
-        .single();
-
-      if (error) {
-        alert("Could not create session in Supabase: " + error.message);
-        setSyncStatus("Error", "offline");
-        return;
-      }
-
-      sessions.unshift(data);
-      renderSessionDropdown();
-      loadSessionIntoUI(data);
-      modal.classList.remove("open");
-      setSyncStatus("Synced", "ok");
-    });
-
-    function renderAll() {
-      renderKarak();
-      renderGh();
-    }
-
-    // ---- INIT ----
-    loadLocal();
     switchTab(activeTab, false);
     renderAll();
     fetchSessions();
