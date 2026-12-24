@@ -1361,6 +1361,9 @@ const GH_CLASSES = [
           const on = (ent.conditions || []).includes(c);
           return `<button class="cond-pill ${on ? "on" : ""}" data-cond="${c}">${c}</button>`;
         }).join("");
+        const classOpts = GH_CLASSES.map(c =>
+          `<option value="${c.key}" ${(ent.portrait \vert{}\vert{} detectGhKind(ent)) === c.key ? "selected" : ""}>${c.label}</option>`
+        ).join("");
 
         card.innerHTML = `
           <div class="hero-header-row">
@@ -1370,6 +1373,7 @@ const GH_CLASSES = [
               <label style="font-size:0.8rem; color:var(--muted);">Init
                 <input type="number" value="${ent.init}" data-ef="init" style="width:62px; padding:4px 6px;" />
               </label>
+              <select data-ef="portrait" style="width:100%; margin-top:4px;">${classOpts}</select>
               ${host ? `<button class="btn-sm btn-danger" data-eremove="${idx}">✕</button>` : ""}
             </div>
           </div>
