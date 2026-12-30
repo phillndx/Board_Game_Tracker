@@ -49,6 +49,7 @@ function cleanState(s) {
   const clean = obj => {
     NUMBER_KEYS.forEach(k => { if (k in obj && typeof obj[k] !== "number") obj[k] = Number(obj[k]) || 0; });
     LIST_KEYS.forEach(k => { if (k in obj && !Array.isArray(obj[k])) obj[k] = []; });
+    if ("custom" in obj && !isPlainObject(obj.custom)) delete obj.custom; // details are checked in dnd.js
     if ("used" in obj) {
       if (!isPlainObject(obj.used)) obj.used = {};
       Object.keys(obj.used).forEach(k => { obj.used[k] = Number(obj.used[k]) || 0; });

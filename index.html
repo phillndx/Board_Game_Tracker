@@ -476,6 +476,25 @@
     .dots.good button.full { background: var(--ok); border-color: var(--ok); }
     .dots.bad button.full { background: var(--danger); border-color: var(--danger); }
     .storm-num { width: 62px; padding: 4px 6px; text-align: center; }
+    .modal.wide { max-width: 760px; max-height: 94vh; overflow-y: auto; }
+    .modal.wide h3 { color: var(--gold); margin: 16px 0 8px; font-size: 1.05rem; }
+    .dnd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 12px; }
+    .dnd-grid select, .dnd-grid input[type=text] { width: 100%; }
+    .dnd-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); gap: 6px; }
+    .dnd-scores.edit { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+    .dnd-scores > div {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 6px 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2);
+    }
+    .dnd-scores span { font-size: 0.74rem; color: var(--muted); }
+    .dnd-scores input, .dnd-scores select { width: 68px; padding: 4px; text-align: center; }
+    .dnd-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 10px; margin: 6px 0; }
+    .dnd-checks label { font-size: 0.86rem; display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+    .dnd-checks label.on { color: var(--gold); }
+    .dnd-checks input { width: auto; }
+    .dnd-group { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+    .dnd-group summary { cursor: pointer; font-weight: 600; }
+    .dnd-summary { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--gold-dim); border-radius: 8px; }
 
     /* Modal */
     .modal-backdrop {
@@ -776,6 +795,19 @@
     </form>
   </div>
 
+  <!-- D&D Character Creator Modal -->
+  <div id="creatorModal" class="modal-backdrop">
+    <div class="modal wide">
+      <h2 id="creatorTitle">Create a Character</h2>
+      <div id="creatorBody"></div>
+      <div class="modal-actions">
+        <button id="creatorCancel">Cancel</button>
+        <button id="creatorSave" class="btn-gold">Save Character</button>
+      </div>
+      <p class="ark-note" style="font-size:0.7rem;">This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.</p>
+    </div>
+  </div>
+
   <!-- Monster Group Modal -->
   <div id="monsterGroupModal" class="modal-backdrop">
     <div class="modal">
@@ -841,7 +873,8 @@
   </div>
 
   <script src="games.js?v=6"></script>
-  <script src="sync.js?v=3"></script>
+  <script src="sync.js?v=4"></script>
+  <script src="dnd.js?v=1"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -2399,8 +2432,9 @@
 
     // ---- D&D: DRAGONS OF STORMWRECK ISLE RENDER ----
     const stormOpenAbilities = new Set();
-    const stormHero = ent => STORM_HEROES.find(h => h.key === ent.hero) || STORM_HEROES[0];
     const stormLevel = ent => clampNum(ent.level, 1, STORM_MAX_LEVEL);
+    const stormHero = ent => (ent.hero === "custom" && ent.custom ? buildDndHero(ent.custom, stormLevel(ent))
+      : STORM_HEROES.find(h => h.key === ent.hero) || STORM_HEROES[0]);
 
     // Everything on a hero's card that gets used up and comes back with rest
     function stormResources(ent) {
@@ -2470,6 +2504,11 @@
       });
     }
 
+    function customLabel(ent) {
+      const hero = buildDndHero(ent.custom, stormLevel(ent));
+      return hero.sheet.name ? `${hero.sheet.name} (${hero.name})` : hero.name;
+    }
+
     function stormCard(ent, idx, host) {
       const st = state.stormwreck_isle;
       const isHero = ent.kind === "hero";
@@ -2493,9 +2532,9 @@
       card.innerHTML = `
         <div class="hero-header-row">
           ${isHero ? `<div class="karak-portrait-wrap" title="${hero.name}">
-            <img src="images/stormwreck/sw-${hero.key}.jpeg" alt="${hero.name}"
-                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-            <div class="karak-portrait-fallback" style="background:#1b2438; color:#a9c4f5; font-size:2.2rem; font-weight:700;">${initials}</div>
+            ${hero.key === "custom" ? "" : `<img src="images/stormwreck/sw-${hero.key}.jpeg" alt="${hero.name}"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />`}
+            <div class="karak-portrait-fallback" style="${hero.key === "custom" ? "display:flex; " : ""}background:#1b2438; color:#a9c4f5; font-size:2.2rem; font-weight:700;">${initials}</div>
           </div>` : ""}
           <div style="flex:1; min-width:0;">
             <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
@@ -2503,10 +2542,12 @@
               ${host ? `<button class="btn-sm btn-danger" data-sremove title="Remove">&#10005;</button>` : ""}
             </div>
             ${isHero ? `<select data-shero aria-label="Character" style="width:100%; margin-bottom:6px;">${STORM_HEROES.map(h =>
-                `<option value="${h.key}" ${h === hero ? "selected" : ""}>${h.name}</option>`).join("")}</select>
+                `<option value="${h.key}" ${h === hero ? "selected" : ""}>${h.name}</option>`).join("")}
+                <option value="custom" ${hero.key === "custom" ? "selected" : ""}>${ent.custom ? escapeHtml(customLabel(ent)) : "Create your own..."}</option></select>
               <label style="font-size:0.8rem; color:var(--muted);">Level
                 <select data-slevel style="padding:4px 6px;">${[1, 2, 3].map(n =>
-                  `<option value="${n}" ${n === level ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}
+                  `<option value="${n}" ${n === level ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+              <button class="btn-sm" data-screate>${hero.key === "custom" ? "Edit Character" : "Create Your Own"}</button>` : ""}
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
@@ -2551,7 +2592,10 @@
           <div class="stat-row"><span>Gold</span>
             <input type="number" min="0" class="storm-num" data-snum="gold" value="${ent.gold || 0}" aria-label="Gold" /></div>
           <textarea data-snotes maxlength="1500" aria-label="Inventory and notes" placeholder="Inventory and notes" style="min-height:60px; margin-top:8px;">${escapeHtml(ent.notes || "")}</textarea>
-          <details class="reminder" style="margin-top:10px;" ${stormOpenAbilities.has(hero.key) ? "open" : ""}>
+          ${hero.sheet ? `<details class="reminder" data-sopen="sheet" style="margin-top:10px;" ${stormOpenAbilities.has(`${ent.id}/sheet`) ? "open" : ""}>
+            <summary>Stats, Skills &amp; Spells</summary>${dndSheetHtml(hero)}
+          </details>` : ""}
+          <details class="reminder" data-sopen="guide" style="margin-top:10px;" ${stormOpenAbilities.has(`${ent.id}/guide`) ? "open" : ""}>
             <summary>Ability Guide</summary>
             <ul>${hero.abilities.filter(([lvl]) => lvl <= level).map(([, text]) => `<li>${text}</li>`).join("")}</ul>
           </details>` : ""}
@@ -2576,18 +2620,26 @@
         });
       }
       find("[data-shero]")?.addEventListener("change", e => {
-        const fresh = { ...newStormHero(ent.name, ent.hero, level), id: ent.id, init: ent.init };
-        if (!sameState(ent, fresh) && !confirm("Switch character? This replaces the current HP, resources, gold and notes.")) {
+        if (e.target.value === "custom" && !ent.custom) {
+          e.target.value = hero.key;
+          openDndCreator(ent);
+          return;
+        }
+        if (!sameState(ent, freshStormSheet(ent, ent.hero, level)) && !confirm("Switch character? This replaces the current HP, resources, gold and notes.")) {
           e.target.value = hero.key;
           return;
         }
-        st.entities[idx] = { ...newStormHero(ent.name, e.target.value, level), id: ent.id, init: ent.init };
+        st.entities[idx] = freshStormSheet(ent, e.target.value, level);
         done();
       });
+      find("[data-screate]")?.addEventListener("click", () => openDndCreator(ent));
       find("[data-slevel]")?.addEventListener("change", e => {
         const next = clampNum(e.target.value, 1, STORM_MAX_LEVEL);
         const gain = hero.hp[next - 1] - hero.hp[level - 1]; // keeps max HP the player adjusted
         ent.level = next;
+        const after = stormHero(ent);
+        ent.ac += after.ac - hero.ac;
+        ent.speed = Math.max(0, ent.speed + after.speed - hero.speed);
         ent.maxHp = Math.max(1, ent.maxHp + gain);
         ent.hp = clampNum(ent.hp + gain, 0, ent.maxHp);
         done();
@@ -2635,13 +2687,13 @@
         ent.notes = e.target.value;
         scheduleSave();
       });
-      find("details")?.addEventListener("toggle", e => {
-        if (e.target.open) stormOpenAbilities.add(hero.key);
-        else stormOpenAbilities.delete(hero.key);
-      });
+      each("[data-sopen]", el => el.addEventListener("toggle", () => {
+        stormOpenAbilities[el.open ? "add" : "delete"](`${ent.id}/${el.dataset.sopen}`);
+      }));
       return card;
     }
 
+    setupDndCreator();
     document.getElementById("stormPlaces").innerHTML = STORM_PLACES.map(p => `<option value="${p}">`).join("");
     [["stormPlace", "place"], ["stormNotes", "notes"]].forEach(([id, key]) =>
       document.getElementById(id).addEventListener("input", e => {
@@ -2702,7 +2754,7 @@
       renderStorm(); scheduleSave();
     });
     document.getElementById("stormShortBtn").addEventListener("click", () => {
-      if (confirm("Short rest (at least 1 hour)?\n\nThis restores Second Wind, Action Surge and Channel Divinity. To heal, each player spends Hit Dice: roll the die, add your Constitution modifier, and use Heal on your card.")) stormRest(false);
+      if (confirm("Short rest (at least 1 hour)?\n\nThis restores abilities that come back on a short rest, like Second Wind and Channel Divinity. To heal, each player spends Hit Dice: roll the die, add your Constitution modifier, and use Heal on your card.")) stormRest(false);
     });
     document.getElementById("stormLongBtn").addEventListener("click", () => {
       if (confirm("Long rest (at least 8 hours)?\n\nEvery hero gets back all HP, spell slots and abilities, plus up to half their Hit Dice. Temporary HP is cleared.")) stormRest(true);
