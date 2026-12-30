@@ -298,7 +298,10 @@
 
     /* Karak */
     .player-card.leader { border-color: var(--gold); box-shadow: 0 0 0 1px var(--glow); }
-    .player-card.unconscious { border-color: var(--danger); opacity: 0.88; }
+    /* Knocked out: 1px border plus a 2px ring, so the card does not change size */
+    .player-card.unconscious, .entity-card.unconscious, .party-member.down {
+      border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger);
+    }
 
     .badge {
       font-size: 0.72rem;
@@ -393,6 +396,9 @@
     .entity-card.active-turn {
       border-color: var(--gold);
       box-shadow: 0 0 0 1px var(--gold);
+    }
+    .entity-card.active-turn.unconscious {
+      border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger), 0 0 0 4px var(--gold);
     }
 
     .hp-bar-wrap {
@@ -509,7 +515,6 @@
       display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px;
       border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
     }
-    .party-member.down { border-color: var(--danger); }
     .party-face {
       position: relative; width: 46px; height: 46px; flex: none; border-radius: 8px; overflow: hidden;
       border: 1px solid var(--gold-dim); background: #1b2438; color: #a9c4f5;
@@ -2572,7 +2577,7 @@
       const initials = hero.name.split(" ").slice(-2).map(w => w[0]).join("");
 
       const card = document.createElement("div");
-      card.className = `card entity-card ${idx === st.turnIndex ? "active-turn" : ""} ${down ? "unconscious" : ""}`;
+      card.className = `card entity-card ${idx === st.turnIndex ? "active-turn" : ""} ${isHero && down ? "unconscious" : ""}`;
       card.innerHTML = `
         <div class="hero-header-row">
           ${isHero ? `<div class="karak-portrait-wrap" title="${hero.name}">
