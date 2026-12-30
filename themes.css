@@ -1,0 +1,50 @@
+/* Color theme for each game. The lobby uses the gold theme set in index.html.
+   --gold is the main accent color (headings, highlights), whatever its hue.
+   --gold-dim is the darker accent behind button text.
+   Red, green and element colors are the same in every game, so they always
+   mean the same thing. */
+
+/* Karak: torchlight on dungeon stone */
+:root[data-game="karak"] {
+  --bg: #131110;       --surface: #1e1a18;   --surface-2: #2a2421;
+  --border: #45392f;   --line: #30281f;      --hover: #352b25;
+  --text: #f5e8dd;     --muted: #b09d90;
+  --gold: #ee9450;     --gold-dim: #94501f;  --gold-hover: #a85d28;
+  --tint: #35200f;     --glow: rgba(238, 148, 80, 0.35);
+}
+
+/* Gloomhaven 2e: cold steel blue */
+:root[data-game="gloomhaven_2e"] {
+  --bg: #0c1016;       --surface: #141a23;   --surface-2: #1d2632;
+  --border: #303e50;   --line: #212c3a;      --hover: #253142;
+  --text: #e6edf6;     --muted: #94a3b6;
+  --gold: #82b4ec;     --gold-dim: #33629a;  --gold-hover: #3d70ad;
+  --tint: #16283e;     --glow: rgba(130, 180, 236, 0.35);
+}
+
+/* Jaws of the Lion: royal purple */
+:root[data-game="gloomhaven_jotl"] {
+  --bg: #110e17;       --surface: #1b1724;   --surface-2: #272133;
+  --border: #40364f;   --line: #2c2539;      --hover: #322a42;
+  --text: #efe8f8;     --muted: #a99cba;
+  --gold: #c5a1f2;     --gold-dim: #6f4ba0;  --gold-hover: #7f59b3;
+  --tint: #2b1d40;     --glow: rgba(197, 161, 242, 0.35);
+}
+
+/* Arkham Horror 2e: sickly green */
+:root[data-game="arkham_2e"] {
+  --bg: #0e110c;       --surface: #171c13;   --surface-2: #21281b;
+  --border: #38442c;   --line: #262f1e;      --hover: #2b3523;
+  --text: #ecf1df;     --muted: #9da88c;
+  --gold: #b0cd66;     --gold-dim: #566d25;  --gold-hover: #637d2c;
+  --tint: #252f12;     --glow: rgba(176, 205, 102, 0.35);
+}
+
+/* D&D Stormwreck Isle: stormy sea teal */
+:root[data-game="stormwreck_isle"] {
+  --bg: #0a1213;       --surface: #111d1f;   --surface-2: #19292c;
+  --border: #2a4347;   --line: #1c3033;      --hover: #203539;
+  --text: #e2f2f1;     --muted: #8eabab;
+  --gold: #52cfc2;     --gold-dim: #1e726c;  --gold-hover: #25837b;
+  --tint: #0f3231;     --glow: rgba(82, 207, 194, 0.35);
+}

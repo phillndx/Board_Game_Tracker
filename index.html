@@ -19,9 +19,15 @@
       --ok: #4d9e6b;
       --info: #4a82b5;
       --radius: 12px;
+      --line: #2b251e;
+      --hover: #2f2820;
+      --gold-hover: #a37b34;
+      --tint: #2e2415;
+      --glow: rgba(212,163,74,0.35);
     }
 
     * { box-sizing: border-box; }
+    input { accent-color: var(--gold); }
 
     body {
       margin: 0;
@@ -73,7 +79,7 @@
       font-size: 0.78rem;
       padding: 4px 11px;
       border-radius: 999px;
-      background: #2e2415;
+      background: var(--tint);
       border: 1px solid var(--gold);
       color: var(--gold);
       font-weight: 700;
@@ -102,7 +108,7 @@
       gap: 8px;
       align-items: center;
       padding-bottom: 10px;
-      border-bottom: 1px solid #2b251e;
+      border-bottom: 1px solid var(--line);
     }
 
     .room-bar label, .player-bar label {
@@ -154,7 +160,7 @@
       transition: background 0.15s, border-color 0.15s, transform 0.05s;
       font-weight: 500;
     }
-    button:hover:not(:disabled) { border-color: var(--gold); background: #2f2820; }
+    button:hover:not(:disabled) { border-color: var(--gold); background: var(--hover); }
     button:active:not(:disabled) { transform: translateY(1px); }
 
     .btn-gold {
@@ -162,7 +168,7 @@
       border-color: var(--gold);
       color: #fff8e7;
     }
-    .btn-gold:hover:not(:disabled) { background: #a37b34; }
+    .btn-gold:hover:not(:disabled) { background: var(--gold-hover); }
 
     .btn-danger {
       border-color: #7d3333;
@@ -256,14 +262,14 @@
       border-radius: 10px;
       overflow: hidden;
       border: 2px solid var(--gold-dim);
-      background: #231e19;
+      background: var(--surface-2);
       position: relative;
       box-shadow: 0 4px 14px rgba(0,0,0,0.45);
     }
     .player-card.leader .karak-portrait-wrap,
     .entity-card.active-turn .karak-portrait-wrap {
       border-color: var(--gold);
-      box-shadow: 0 0 12px rgba(212,163,74,0.35);
+      box-shadow: 0 0 12px var(--glow);
     }
     .karak-portrait-wrap.clickable {
       cursor: pointer;
@@ -291,7 +297,7 @@
     }
 
     /* Karak */
-    .player-card.leader { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(212,163,74,0.35); }
+    .player-card.leader { border-color: var(--gold); box-shadow: 0 0 0 1px var(--glow); }
     .player-card.unconscious { border-color: var(--danger); opacity: 0.88; }
 
     .badge {
@@ -329,7 +335,7 @@
       justify-content: space-between;
       align-items: center;
       padding: 6px 0;
-      border-top: 1px solid #2b251e;
+      border-top: 1px solid var(--line);
       font-size: 0.92rem;
     }
     .stepper {
@@ -380,7 +386,7 @@
       gap: 3px;
     }
     .el-btn .state { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
-    .el-btn.waning { border-color: var(--gold); background: #2d2618; }
+    .el-btn.waning { border-color: var(--gold); background: var(--tint); }
     .el-btn.strong { border-color: #ffd166; background: #423314; box-shadow: 0 0 10px rgba(255,209,102,0.28); }
     .el-btn.strong .state { color: #ffd166; font-weight: 700; }
 
@@ -391,7 +397,7 @@
 
     .hp-bar-wrap {
       height: 8px;
-      background: #2b251e;
+      background: var(--line);
       border-radius: 999px;
       overflow: hidden;
       margin: 8px 0;
@@ -542,6 +548,7 @@
     .field label { font-size: 0.85rem; color: var(--muted); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   </style>
+  <link rel="stylesheet" href="themes.css?v=1" />
 </head>
 <body>
   <div class="container">
@@ -1115,6 +1122,11 @@
       return Boolean(activePlayerFilter) && activePlayerFilter !== ALL_PLAYERS;
     }
 
+    // Switch to a game's colors (themes.css), or the lobby's when there is no game
+    function setTheme(game) {
+      document.documentElement.dataset.game = game;
+    }
+
     function setRoomUnlocked(unlocked) {
       document.getElementById("roomGateNotice").classList.toggle("hidden", unlocked);
       document.getElementById("playerBar").classList.toggle("hidden", !unlocked || !isHost);
@@ -1123,6 +1135,7 @@
       document.getElementById("refreshBtn").disabled = !unlocked;
       document.getElementById("copyRoomLinkBtn").disabled = !unlocked;
       if (!unlocked) {
+        setTheme("");
         document.getElementById("gameArea").classList.add("hidden");
         document.getElementById("emptyRoomNotice").classList.add("hidden");
         document.getElementById("activeGameBadge").classList.add("hidden");
@@ -1132,6 +1145,7 @@
 
     function applySessionGameVisibility() {
       const hasSession = Boolean(currentSessionId);
+      setTheme(hasSession ? activeGame : "");
       document.getElementById("emptyRoomNotice").classList.toggle("hidden", !activeRoomCode || hasSession);
       document.getElementById("emptyRoomHostText").classList.toggle("hidden", !isHost);
       document.getElementById("emptyRoomPlayerText").classList.toggle("hidden", isHost);
