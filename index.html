@@ -710,21 +710,26 @@
       return Math.max(1, XP_LEVELS.filter(min => (Number(xp) || 0) >= min).length);
     }
 
-    // Set total XP; for a hero with a class and level, the level follows it
+    // Set total XP. Levels are gained with the Level Up button, but dropping
+    // below the current level's minimum (fixing a mistake) lowers the level.
     function setGhXp(ent, xp) {
       ent.xp = Math.max(0, Math.round(Number(xp) || 0));
       if (!ghHpTable(ent) || !ent.level) return;
       const level = levelForXp(ent.xp);
-      if (level === ent.level) return;
+      if (level >= ent.level) return;
       ent.level = level;
       applyGhLevelHp(ent);
     }
 
-    // Set the level by hand, moving XP to that level's minimum if it doesn't match
+    function canGhLevelUp(ent) {
+      return Boolean(ghHpTable(ent) && ent.level && levelForXp(ent.xp) > ent.level);
+    }
+
+    // Set the level, raising XP to that level's minimum if it is short
     function setGhLevel(ent, level) {
       const min = XP_LEVELS[level - 1];
       if (!ent.level) ent.xp = min + (Number(ent.xp) || 0);
-      if (levelForXp(ent.xp) !== level) ent.xp = min;
+      if ((Number(ent.xp) || 0) < min) ent.xp = min;
       ent.level = level;
       applyGhLevelHp(ent);
     }
@@ -733,7 +738,7 @@
     function applyGhLevelHp(ent) {
       const table = ghHpTable(ent);
       if (!table) return;
-      ent.level = ent.level || levelForXp(ent.xp);
+      ent.level = ent.level || 1;
       const damage = Math.max(0, ent.maxHp - ent.hp);
       ent.maxHp = table[ent.level - 1];
       ent.hp = Math.max(0, ent.maxHp - damage);
@@ -1384,7 +1389,7 @@
             <span>Gold</span>
             <div class="stepper">
               <button class="btn-sm" data-ecount="gold" data-delta="-1" aria-label="Decrease Gold">&minus;</button>
-              <span>${Number(ent.gold) || 0}</span>
+              <input type="number" min="0" value="${Number(ent.gold) || 0}" data-ef="gold" aria-label="Gold" style="width:66px; padding:4px 6px; text-align:center;" />
               <button class="btn-sm" data-ecount="gold" data-delta="1" aria-label="Increase Gold">+</button>
             </div>
           </div>
@@ -1395,7 +1400,8 @@
               <input type="number" min="0" value="${Number(ent.xp) || 0}" data-ef="xp" aria-label="Total XP" style="width:66px; padding:4px 6px; text-align:center;" />
               <button class="btn-sm" data-ecount="xp" data-delta="1" aria-label="Increase XP">+</button>
             </div>
-          </div>` : "";
+          </div>
+          ${canGhLevelUp(ent) ? `<button class="btn-sm btn-gold" data-levelup style="width:100%; margin-top:4px;">Level Up to ${ent.level + 1}</button>` : ""}` : "";
 
         card.innerHTML = `
           <div class="hero-header-row">
@@ -1474,6 +1480,16 @@
         });
         card.querySelector('[data-ef="level"]')?.addEventListener("change", e => {
           setGhLevel(ent, Number(e.target.value) || 1);
+          renderGh();
+          scheduleSave();
+        });
+        card.querySelector("[data-levelup]")?.addEventListener("click", () => {
+          setGhLevel(ent, ent.level + 1);
+          renderGh();
+          scheduleSave();
+        });
+        card.querySelector('[data-ef="gold"]')?.addEventListener("change", e => {
+          ent.gold = Math.max(0, Math.round(Number(e.target.value) || 0));
           renderGh();
           scheduleSave();
         });
