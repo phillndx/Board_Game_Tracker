@@ -507,7 +507,7 @@
         <select id="playerViewSelect" aria-label="Select player view">
           <option value="__ALL__">All Players (Host)</option>
         </select>
-        <button id="copyPlayerLinkBtn" class="btn-sm" title="Copy direct link for the selected player">Copy Player Link</button>
+        <button id="playerLinksBtn" class="btn-sm btn-gold">Player Links</button>
         <button id="showHostViewBtn" class="btn-sm hidden">Back to Host View</button>
       </div>
 
@@ -536,10 +536,10 @@
       <p id="emptyRoomHostText">This room doesn't have a game set up yet. Click <strong>+ New Session</strong> above, choose a game, and then share your room or player link.</p>
     </div>
 
-    <!-- Shown to players who haven't picked a character -->
-    <div id="choosePlayerNotice" class="room-gate-notice hidden">
-      <h2>Choose Your Player</h2>
-      <p>Pick your name under <strong>Player View</strong> above to see your card.</p>
+    <!-- Shown to players without a link that matches someone in this game -->
+    <div id="needLinkNotice" class="room-gate-notice hidden">
+      <h2>Player Link Needed</h2>
+      <p id="needLinkText"></p>
     </div>
 
     <!-- Game Area (locked to the session's selected game) -->
@@ -661,6 +661,18 @@
         </div>
         <div id="arkPlayers" class="grid-2"></div>
       </section>    </div>
+  </div>
+
+  <!-- Player Links Modal -->
+  <div id="linksModal" class="modal-backdrop">
+    <div class="modal">
+      <h2>Player Links</h2>
+      <p class="ark-note" style="margin-bottom:8px;">Send each player their own link. It opens only their card.</p>
+      <div id="linksList" style="max-height:55vh; overflow-y:auto;"></div>
+      <div class="modal-actions">
+        <button id="linksClose">Close</button>
+      </div>
+    </div>
   </div>
 
   <!-- Host Sign In Modal -->
@@ -937,7 +949,7 @@
 
     function setRoomUnlocked(unlocked) {
       document.getElementById("roomGateNotice").classList.toggle("hidden", unlocked);
-      document.getElementById("playerBar").classList.toggle("hidden", !unlocked);
+      document.getElementById("playerBar").classList.toggle("hidden", !unlocked || !isHost);
       document.getElementById("sessionSelect").disabled = !unlocked;
       document.getElementById("newSessionBtn").disabled = !unlocked;
       document.getElementById("refreshBtn").disabled = !unlocked;
@@ -973,11 +985,16 @@
       });
     }
 
+    // The players in the current game, without monsters
+    function currentPlayers() {
+      return GAMES[activeGame].panel !== "panel-gloomhaven"
+        ? state[activeGame].players || []
+        : (ghState().entities || []).filter(e => !e.group && detectGhKind(e) === "hero");
+    }
+
     function syncPlayerDropdown() {
       const sel = document.getElementById("playerViewSelect");
-      const list = GAMES[activeGame].panel !== "panel-gloomhaven"
-        ? (state[activeGame].players || []).map(p => p.name).filter(Boolean)
-        : (ghState().entities || []).filter(e => !e.group && (isHost || detectGhKind(e) === "hero")).map(e => e.name).filter(Boolean);
+      const list = currentPlayers().map(p => p.name).filter(Boolean);
 
       const items = stateLists(state[activeGame]).flat();
       const mine = hasChosenPlayer() && activePlayerId && items.find(x => x.id === activePlayerId);
@@ -987,7 +1004,7 @@
       }
 
       const uniqueNames = [...new Set(list)];
-      sel.innerHTML = `<option value="${ALL_PLAYERS}">${isHost ? "All Players (Host)" : "Choose your player"}</option>`;
+      sel.innerHTML = `<option value="${ALL_PLAYERS}">All Players (Host)</option>`;
       uniqueNames.forEach(name => {
         const opt = document.createElement("option");
         opt.value = name;
@@ -998,18 +1015,23 @@
       // Wait for the session to load, and for a rename in progress, before giving up on a player link
       if (sync.id && !(mine && !mine.name) && hasChosenPlayer() && !uniqueNames.includes(activePlayerFilter)) {
         const match = uniqueNames.find(n => n.toLowerCase() === activePlayerFilter.toLowerCase());
-        activePlayerFilter = match || ALL_PLAYERS;
+        // Players keep the name from their link, in case the host switches to a game they are in
+        if (match || isHost) activePlayerFilter = match || ALL_PLAYERS;
       }
       if (!hasChosenPlayer()) activePlayerId = null;
-      else if (!mine) activePlayerId = (items.find(x => x.name === activePlayerFilter) || {}).id || null;
+      else if (!mine) activePlayerId = ((isHost ? items : currentPlayers()).find(x => x.name === activePlayerFilter) || {}).id || null;
 
       sel.value = activePlayerFilter;
       const host = isHostView();
       const chosen = hasChosenPlayer();
       const mineTitle = label => chosen ? `${activePlayerFilter} — ${label}` : label;
-      document.getElementById("choosePlayerNotice").classList.toggle("hidden", isHost || chosen || !sync.id);
+      document.getElementById("playerBar").classList.toggle("hidden", !activeRoomCode || !isHost);
+      document.getElementById("playerLinksBtn").disabled = !sync.id;
+      document.getElementById("needLinkNotice").classList.toggle("hidden", isHost || !sync.id || Boolean(activePlayerId));
+      document.getElementById("needLinkText").textContent = chosen
+        ? `"${activePlayerFilter}" isn't in this game. Pick another session above if you have one, or ask the host for a new link.`
+        : "Ask the host for your player link to see your card.";
       document.getElementById("showHostViewBtn").classList.toggle("hidden", !isHost || host);
-      document.getElementById("copyPlayerLinkBtn").disabled = !chosen;
       document.getElementById("ghRoundControls").classList.toggle("hidden", !isHost);
       document.getElementById("ghNotes").readOnly = !isHost;
       document.getElementById("karakHostControls").classList.toggle("hidden", !host);
@@ -1417,14 +1439,9 @@
       if (e.key === "Enter") applyRoomFilter(e.target.value);
     });
 
-    document.getElementById("playerViewSelect").addEventListener("change", async e => {
-      const next = e.target.value || ALL_PLAYERS;
-      // Players save one card at a time, so finish this one before switching
-      if (!isHost && !(await flushSave())) {
-        e.target.value = activePlayerFilter;
-        return;
-      }
-      activePlayerFilter = next;
+    document.getElementById("playerViewSelect").addEventListener("change", e => {
+      if (!isHost) return;
+      activePlayerFilter = e.target.value || ALL_PLAYERS;
       activePlayerId = null;
       updateUrlParams();
       syncPlayerDropdown();
@@ -1458,22 +1475,69 @@
       }
     });
 
-    document.getElementById("copyPlayerLinkBtn").addEventListener("click", async () => {
-      if (!activeRoomCode || !hasChosenPlayer()) return;
-      const url = new URL(window.location.href);
-      url.searchParams.set("room", activeRoomCode);
-      url.searchParams.set("player", activePlayerFilter);
-      try {
-        await navigator.clipboard.writeText(url.toString());
-        const btn = document.getElementById("copyPlayerLinkBtn");
-        const old = btn.textContent;
-        btn.textContent = "Copied!";
-        setTimeout(() => { btn.textContent = old; }, 1400);
-      } catch (e) {
-        prompt("Copy this player link:", url.toString());
-      }
-    });
+    // ---- PLAYER LINKS ----
+    const linksModal = document.getElementById("linksModal");
 
+    function playerLink(name) {
+      const url = new URL(window.location.pathname, window.location.href);
+      url.searchParams.set("room", activeRoomCode);
+      url.searchParams.set("player", name);
+      return url.toString();
+    }
+
+    document.getElementById("playerLinksBtn").addEventListener("click", () => {
+      if (!isHost || !activeRoomCode) return;
+      const list = document.getElementById("linksList");
+      list.innerHTML = "";
+      const names = currentPlayers().map(p => p.name || "");
+      names.forEach((name, i) => {
+        const row = document.createElement("div");
+        row.className = "stat-row";
+        const label = document.createElement("span");
+        label.textContent = name || `Player ${i + 1} (no name)`;
+        row.appendChild(label);
+
+        const isTaken = names.some((n, j) => j !== i && n.toLowerCase() === name.toLowerCase());
+        if (!name || isTaken) {
+          const note = document.createElement("span");
+          note.className = "ark-note";
+          note.textContent = name ? "Same name as another player: rename first" : "Give them a name first";
+          row.appendChild(note);
+        } else {
+          const buttons = document.createElement("div");
+          buttons.className = "stepper";
+          const addButton = (text, onClick) => {
+            const btn = document.createElement("button");
+            btn.className = "btn-sm";
+            btn.textContent = text;
+            btn.addEventListener("click", () => onClick(btn));
+            buttons.appendChild(btn);
+          };
+          addButton("Copy Link", async btn => {
+            try {
+              await navigator.clipboard.writeText(playerLink(name));
+              btn.textContent = "Copied!";
+              setTimeout(() => { btn.textContent = "Copy Link"; }, 1400);
+            } catch (e) {
+              prompt("Copy this player link:", playerLink(name));
+            }
+          });
+          // Opens the phone's own share menu (text, email and so on)
+          if (navigator.share) {
+            addButton("Send", () => navigator.share({
+              title: "Board Game Live Tracker",
+              text: `${name}, here is your player link:`,
+              url: playerLink(name)
+            }).catch(() => {}));
+          }
+          row.appendChild(buttons);
+        }
+        list.appendChild(row);
+      });
+      if (!names.length) list.textContent = "Add players to this game first.";
+      linksModal.classList.add("open");
+    });
+    document.getElementById("linksClose").addEventListener("click", () => linksModal.classList.remove("open"));
     // ---- KARAK RENDER ----
     function renderKarak() {
       const wrap = document.getElementById("karakPlayers");
@@ -1681,6 +1745,7 @@
 
       entities.forEach((ent, idx) => {
         if (!host && ent.name !== activePlayerFilter) return;
+        if (!isHost && !currentPlayers().includes(ent)) return; // monsters are for the host only
 
         const card = document.createElement("div");
         card.className = `card entity-card ${idx === gh.turnIndex ? "active-turn" : ""}`;
