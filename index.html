@@ -579,6 +579,7 @@
             <h2 id="ghHeading">Turn Order & Initiative</h2>
             <div id="ghHostControls" style="display:flex; gap:8px; flex-wrap:wrap;">
               <button id="ghAddEntityBtn" class="btn-sm">+ Add</button>
+              <button id="ghAddGroupBtn" class="btn-sm">+ Monster Group</button>
               <button id="ghSortBtn" class="btn-sm">Sort</button>
               <button id="ghPrevTurnBtn" class="btn-sm">← Prev</button>
               <button id="ghNextTurnBtn" class="btn-sm btn-gold">Next Turn →</button>
@@ -594,6 +595,33 @@
           <textarea id="ghNotes" placeholder="Scenario number, goal, chests looted, or where you left off…"></textarea>
         </div>
       </section>
+    </div>
+  </div>
+
+  <!-- Monster Group Modal -->
+  <div id="monsterGroupModal" class="modal-backdrop">
+    <div class="modal">
+      <h2>Add Monster Group</h2>
+      <div class="field">
+        <label for="mgName">Monster Name</label>
+        <input id="mgName" type="text" placeholder="e.g. Guard" />
+      </div>
+      <div class="field">
+        <label for="mgCount">How Many (1-10)</label>
+        <input id="mgCount" type="number" min="1" max="10" />
+      </div>
+      <div class="field">
+        <label for="mgHp">HP Each</label>
+        <input id="mgHp" type="number" min="1" />
+      </div>
+      <div class="field">
+        <label for="mgInit">Initiative (shared by the group)</label>
+        <input id="mgInit" type="number" min="0" max="99" />
+      </div>
+      <div class="modal-actions">
+        <button id="mgCancel">Cancel</button>
+        <button id="mgAdd" class="btn-gold">Add Monsters</button>
+      </div>
     </div>
   </div>
 
@@ -629,7 +657,7 @@
     </div>
   </div>
 
-  <script src="games.js?v=2"></script>
+  <script src="games.js?v=3"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -672,6 +700,22 @@
       `;
     }
 
+    // HP by level for a hero's class, or null for generic heroes and monsters
+    function ghHpTable(ent) {
+      const cls = GAMES[ghGameKey()].classes.find(c => c.key === ent.portrait);
+      return (cls && cls.hp) || null;
+    }
+
+    // Set max HP from class and level, keeping any damage already taken
+    function applyGhLevelHp(ent) {
+      const table = ghHpTable(ent);
+      if (!table) return;
+      ent.level = ent.level || 1;
+      const damage = Math.max(0, ent.maxHp - ent.hp);
+      ent.maxHp = table[ent.level - 1];
+      ent.hp = Math.max(0, ent.maxHp - damage);
+    }
+
     const LOCAL_KEY = "board_game_live_tracker_state_v7";
     const ALL_PLAYERS = "__ALL__";
 
@@ -690,7 +734,7 @@
         turnIndex: 0,
         elements: { Fire: "inert", Ice: "inert", Air: "inert", Earth: "inert", Light: "inert", Dark: "inert" },
         entities: [
-          { name: "Hero 1", kind: "hero", portrait: "bruiser", init: 25, hp: 10, maxHp: 10, conditions: [] },
+          { name: "Hero 1", kind: "hero", portrait: "bruiser", level: 1, init: 25, hp: 10, maxHp: 10, conditions: [] },
           { name: "Monster A", kind: "monster", portrait: "monster", init: 50, hp: 6, maxHp: 6, conditions: [] }
         ],
         notes: ""
@@ -701,8 +745,8 @@
       return {
         ...defaultGhState(),
         entities: [
-          { name: "Hero 1", kind: "hero", portrait: "red_guard", init: 25, hp: 10, maxHp: 10, conditions: [] },
-          { name: "Hero 2", kind: "hero", portrait: "hatchet", init: 30, hp: 8, maxHp: 8, conditions: [] },
+          { name: "Hero 1", kind: "hero", portrait: "red_guard", level: 1, init: 25, hp: 10, maxHp: 10, conditions: [] },
+          { name: "Hero 2", kind: "hero", portrait: "hatchet", level: 1, init: 30, hp: 8, maxHp: 8, conditions: [] },
           { name: "Monster A", kind: "monster", portrait: "monster", init: 50, hp: 6, maxHp: 6, conditions: [] }
         ]
       };
@@ -784,7 +828,7 @@
       const sel = document.getElementById("playerViewSelect");
       const list = activeGame === "karak"
         ? (state.karak.players || []).map(p => p.name).filter(Boolean)
-        : (ghState().entities || []).map(e => e.name).filter(Boolean);
+        : (ghState().entities || []).filter(e => !e.group).map(e => e.name).filter(Boolean);
 
       const uniqueNames = [...new Set(list)];
       sel.innerHTML = `<option value="${ALL_PLAYERS}">All Players (Host)</option>`;
@@ -1296,6 +1340,24 @@
           `<option value="${c.key}" ${(ent.portrait || detectGhKind(ent)) === c.key ? "selected" : ""}>${c.label}</option>`
         ).join("");
 
+        const isHero = detectGhKind(ent) === "hero";
+        const levelHtml = ghHpTable(ent) ? `
+              <label style="font-size:0.8rem; color:var(--muted);">Level
+                <select data-ef="level" style="padding:4px 6px;">
+                  ${ent.level ? "" : `<option value="" selected>-</option>`}
+                  ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<option value="${n}" ${ent.level === n ? "selected" : ""}>${n}</option>`).join("")}
+                </select>
+              </label>` : "";
+        const counterHtml = isHero ? [["gold", "Gold"], ["xp", "XP"]].map(([key, label]) => `
+          <div class="stat-row">
+            <span>${label}</span>
+            <div class="stepper">
+              <button class="btn-sm" data-ecount="${key}" data-delta="-1" aria-label="Decrease ${label}">&minus;</button>
+              <span>${Number(ent[key]) || 0}</span>
+              <button class="btn-sm" data-ecount="${key}" data-delta="1" aria-label="Increase ${label}">+</button>
+            </div>
+          </div>`).join("") : "";
+
         card.innerHTML = `
           <div class="hero-header-row">
             ${getGhAvatarHtml(ent)}
@@ -1306,6 +1368,7 @@
               </label>
               ${host ? `<button class="btn-sm btn-danger" data-eremove="${idx}">✕</button>` : ""}
               <select data-ef="portrait" style="width:100%; margin-top:4px;">${classOpts}</select>
+              ${levelHtml}
             </div>
           </div>
 
@@ -1322,6 +1385,8 @@
             </div>
           </div>
 
+          ${counterHtml}
+
           <div class="cond-wrap">${condHtml}</div>
         `;
 
@@ -1330,6 +1395,8 @@
           const next = cur === "hero" ? "monster" : "hero";
           ent.kind = next;
           ent.portrait = next;
+          delete ent.group;
+          syncPlayerDropdown();
           renderGh();
           scheduleSave();
         });
@@ -1342,6 +1409,7 @@
           });
           card.querySelector("[data-eremove]").addEventListener("click", () => {
             gh.entities.splice(idx, 1);
+            if (idx < gh.turnIndex) gh.turnIndex--;
             syncPlayerDropdown();
             renderGh();
             scheduleSave();
@@ -1349,13 +1417,34 @@
         }
 
         card.querySelector('[data-ef="init"]').addEventListener("change", e => {
-          ent.init = Number(e.target.value) || 0; scheduleSave();
+          ent.init = Number(e.target.value) || 0;
+          if (ent.group) {
+            gh.entities.forEach(o => { if (o.group === ent.group) o.init = ent.init; });
+            renderGh();
+          }
+          scheduleSave();
         });
         card.querySelector('[data-ef="portrait"]').addEventListener("change", e => {
           ent.portrait = e.target.value;
           ent.kind = e.target.value === "monster" ? "monster" : "hero";
+          if (ent.kind === "hero") delete ent.group;
+          applyGhLevelHp(ent);
+          syncPlayerDropdown();
           renderGh();
           scheduleSave();
+        });
+        card.querySelector('[data-ef="level"]')?.addEventListener("change", e => {
+          ent.level = Number(e.target.value) || 1;
+          applyGhLevelHp(ent);
+          renderGh();
+          scheduleSave();
+        });
+        card.querySelectorAll("[data-ecount]").forEach(b => {
+          b.addEventListener("click", () => {
+            const key = b.dataset.ecount;
+            ent[key] = Math.max(0, (Number(ent[key]) || 0) + Number(b.dataset.delta));
+            renderGh(); scheduleSave();
+          });
         });
         card.querySelectorAll("[data-ehp]").forEach(b => {
           b.addEventListener("click", () => {
@@ -1411,6 +1500,49 @@
         portrait: "hero",
         init: 50, hp: 8, maxHp: 8, conditions: []
       });
+      syncPlayerDropdown();
+      renderGh();
+      scheduleSave();
+    });
+
+    // ---- MONSTER GROUPS ----
+    const groupModal = document.getElementById("monsterGroupModal");
+    document.getElementById("ghAddGroupBtn").addEventListener("click", () => {
+      document.getElementById("mgName").value = "";
+      document.getElementById("mgCount").value = 4;
+      document.getElementById("mgHp").value = 6;
+      document.getElementById("mgInit").value = 50;
+      groupModal.classList.add("open");
+      document.getElementById("mgName").focus();
+    });
+    document.getElementById("mgCancel").addEventListener("click", () => groupModal.classList.remove("open"));
+    document.getElementById("mgAdd").addEventListener("click", () => {
+      const name = document.getElementById("mgName").value.trim();
+      if (!name) {
+        alert("Please enter a monster name.");
+        return;
+      }
+      const readInt = (id, min, max) =>
+        Math.min(max, Math.max(min, Math.round(Number(document.getElementById(id).value)) || min));
+      const count = readInt("mgCount", 1, 10);
+      const hp = readInt("mgHp", 1, 999);
+      const init = readInt("mgInit", 0, 99);
+
+      const gh = ghState();
+      const group = name.toLowerCase();
+      const members = gh.entities.filter(e => e.group === group);
+      members.forEach(e => { e.init = init; });
+      // Adding to an existing group continues its numbering and keeps it together
+      const lastNum = Math.max(0, ...members.map(e => Number((e.name.match(/(\d+)\s*$/) || [])[1]) || 0));
+      const at = members.length ? gh.entities.indexOf(members[members.length - 1]) + 1 : gh.entities.length;
+      const added = Array.from({ length: count }, (_, i) => ({
+        name: `${name} ${lastNum + i + 1}`,
+        kind: "monster", portrait: "monster", group,
+        init, hp, maxHp: hp, conditions: []
+      }));
+      if (gh.entities.length && at <= gh.turnIndex) gh.turnIndex += count;
+      gh.entities.splice(at, 0, ...added);
+      groupModal.classList.remove("open");
       syncPlayerDropdown();
       renderGh();
       scheduleSave();

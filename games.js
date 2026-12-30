@@ -122,14 +122,19 @@ const GH_GRAPHICS = {
   }
 };
 
+// Max HP at levels 1-9
+const HP_HIGH = [10, 12, 14, 16, 18, 20, 22, 24, 26];
+const HP_MID = [8, 9, 11, 12, 14, 15, 17, 18, 20];
+const HP_LOW = [6, 7, 8, 9, 10, 11, 12, 13, 14];
+
 const GH_CLASSES = [
   { key: "hero", label: "Generic Hero", img: "images/gloomhaven/gh-hero.jpeg" },
-  { key: "bruiser", label: "Bruiser (Inox)", img: "images/gloomhaven/gh-bruiser.jpeg" },
-  { key: "silent_knife", label: "Silent Knife (Human)", img: "images/gloomhaven/gh-silent-knife.jpeg" },
-  { key: "spellweaver", label: "Spellweaver (Orchid)", img: "images/gloomhaven/gh-spellweaver.jpeg" },
-  { key: "tinkerer", label: "Tinkerer (Quatryl)", img: "images/gloomhaven/gh-tinkerer.jpeg" },
-  { key: "cragheart", label: "Cragheart (Savvas)", img: "images/gloomhaven/gh-cragheart.jpeg" },
-  { key: "mindthief", label: "Mindthief (Vermling)", img: "images/gloomhaven/gh-mindthief.jpeg" },
+  { key: "bruiser", label: "Bruiser (Inox)", img: "images/gloomhaven/gh-bruiser.jpeg", hp: HP_HIGH },
+  { key: "silent_knife", label: "Silent Knife (Human)", img: "images/gloomhaven/gh-silent-knife.jpeg", hp: HP_MID },
+  { key: "spellweaver", label: "Spellweaver (Orchid)", img: "images/gloomhaven/gh-spellweaver.jpeg", hp: HP_LOW },
+  { key: "tinkerer", label: "Tinkerer (Quatryl)", img: "images/gloomhaven/gh-tinkerer.jpeg", hp: HP_MID },
+  { key: "cragheart", label: "Cragheart (Savvas)", img: "images/gloomhaven/gh-cragheart.jpeg", hp: HP_HIGH },
+  { key: "mindthief", label: "Mindthief (Vermling)", img: "images/gloomhaven/gh-mindthief.jpeg", hp: HP_LOW },
   { key: "monster", label: "Monster / Enemy", img: "images/gloomhaven/gh-monster.jpeg" }
 ];
 
@@ -142,10 +147,10 @@ const GH_CONDITIONS = [
 // ---- GLOOMHAVEN: JAWS OF THE LION ----
 const JOTL_CLASSES = [
   { key: "hero", label: "Generic Hero", img: "images/gloomhaven/gh-hero.jpeg" },
-  { key: "red_guard", label: "Red Guard (Valrath)", img: "images/jotl/jotl-red-guard.jpeg" },
-  { key: "hatchet", label: "Hatchet (Inox)", img: "images/jotl/jotl-hatchet.jpeg" },
-  { key: "voidwarden", label: "Voidwarden (Human)", img: "images/jotl/jotl-voidwarden.jpeg" },
-  { key: "demolitionist", label: "Demolitionist (Quatryl)", img: "images/jotl/jotl-demolitionist.jpeg" },
+  { key: "red_guard", label: "Red Guard (Valrath)", img: "images/jotl/jotl-red-guard.jpeg", hp: HP_HIGH },
+  { key: "hatchet", label: "Hatchet (Inox)", img: "images/jotl/jotl-hatchet.jpeg", hp: HP_MID },
+  { key: "voidwarden", label: "Voidwarden (Human)", img: "images/jotl/jotl-voidwarden.jpeg", hp: HP_LOW },
+  { key: "demolitionist", label: "Demolitionist (Quatryl)", img: "images/jotl/jotl-demolitionist.jpeg", hp: HP_MID },
   { key: "monster", label: "Monster / Enemy", img: "images/gloomhaven/gh-monster.jpeg" }
 ];
 // Same as Gloomhaven 2e, but without Regenerate
