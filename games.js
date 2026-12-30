@@ -159,6 +159,79 @@ const JOTL_CLASSES = [
 // Same as Gloomhaven 2e, but without Regenerate
 const JOTL_CONDITIONS = GH_CONDITIONS.filter(c => c !== "Regenerate");
 
+// ---- ARKHAM HORROR 2E ----
+// skills: highest value of each skill. A slider has 4 stops: the first skill
+// rises to its highest while the paired one falls from its highest.
+const ARKHAM_INVESTIGATORS = [
+  { key: "amanda-sharpe", name: "Amanda Sharpe", role: "Student", sanity: 5, stamina: 5, focus: 3, money: 1, clues: 1,
+    skills: { speed: 4, sneak: 4, fight: 4, will: 4, lore: 4, luck: 4 },
+    ability: "Studious: when drawing Skills, draw one extra, then discard one of them." },
+  { key: "ashcan-pete", name: "\"Ashcan\" Pete", role: "Drifter", sanity: 4, stamina: 6, focus: 1, money: 1, clues: 3,
+    skills: { speed: 3, sneak: 6, fight: 5, will: 5, lore: 3, luck: 3 },
+    ability: "Scrounge: when drawing Common Items, Unique Items or Spells, you may draw from the top or bottom of the deck. You may look at the bottom card of those decks at any time." },
+  { key: "bob-jenkins", name: "Bob Jenkins", role: "Salesman", sanity: 4, stamina: 6, focus: 1, money: 9, clues: 0,
+    skills: { speed: 5, sneak: 3, fight: 4, will: 6, lore: 3, luck: 4 },
+    ability: "Shrewd Dealer: when drawing Common Items, draw one extra, then discard one of them." },
+  { key: "carolyn-fern", name: "Carolyn Fern", role: "Psychologist", sanity: 6, stamina: 4, focus: 2, money: 7, clues: 1,
+    skills: { speed: 3, sneak: 3, fight: 4, will: 4, lore: 5, luck: 5 },
+    ability: "Psychology: in Upkeep, restore 1 Sanity to yourself or someone in your location (not above their maximum)." },
+  { key: "darrell-simmons", name: "Darrell Simmons", role: "Photographer", sanity: 4, stamina: 6, focus: 2, money: 4, clues: 1, status: ["Retainer"],
+    skills: { speed: 5, sneak: 3, fight: 5, will: 4, lore: 3, luck: 4 },
+    ability: "Hometown Advantage: for Arkham location encounters, draw 2 cards and choose one. Doesn't work in Other Worlds." },
+  { key: "dexter-drake", name: "Dexter Drake", role: "Magician", sanity: 5, stamina: 5, focus: 2, money: 5, clues: 0,
+    skills: { speed: 5, sneak: 4, fight: 4, will: 3, lore: 5, luck: 3 },
+    ability: "Magical Gift: when drawing Spells, draw one extra, then discard one of them." },
+  { key: "gloria-goldberg", name: "Gloria Goldberg", role: "Author", sanity: 6, stamina: 4, focus: 2, money: 7, clues: 2,
+    skills: { speed: 4, sneak: 3, fight: 3, will: 5, lore: 4, luck: 5 },
+    ability: "Psychic Sensitivity: for Other World encounters, draw 2 matching cards and choose one. Doesn't work in Arkham." },
+  { key: "harvey-walters", name: "Harvey Walters", role: "Professor", sanity: 7, stamina: 3, focus: 2, money: 5, clues: 1,
+    skills: { speed: 3, sneak: 5, fight: 3, will: 3, lore: 6, luck: 4 },
+    ability: "Strong Mind: reduce every Sanity loss by 1 (minimum 0)." },
+  { key: "jenny-barnes", name: "Jenny Barnes", role: "Dilettante", sanity: 6, stamina: 4, focus: 1, money: 10, clues: 0,
+    skills: { speed: 3, sneak: 4, fight: 4, will: 5, lore: 4, luck: 5 },
+    ability: "Trust Fund: gain $1 every Upkeep." },
+  { key: "joe-diamond", name: "Joe Diamond", role: "Private Eye", sanity: 4, stamina: 6, focus: 3, money: 8, clues: 3,
+    skills: { speed: 6, sneak: 4, fight: 5, will: 3, lore: 3, luck: 3 },
+    ability: "Hunches: roll 1 extra bonus die whenever you spend a Clue to add to a roll." },
+  { key: "kate-winthrop", name: "Kate Winthrop", role: "Scientist", sanity: 6, stamina: 4, focus: 1, money: 7, clues: 2,
+    skills: { speed: 4, sneak: 5, fight: 4, will: 3, lore: 5, luck: 4 },
+    ability: "Science!: gates and monsters can't appear in your location. Ones already there stay, and monsters can still move in." },
+  { key: "mandy-thompson", name: "Mandy Thompson", role: "Researcher", sanity: 5, stamina: 5, focus: 2, money: 6, clues: 4,
+    skills: { speed: 4, sneak: 5, fight: 3, will: 5, lore: 4, luck: 3 },
+    ability: "Research: once per turn, after anyone makes a skill check, they re-roll all the dice that weren't successes." },
+  { key: "michael-mcglen", name: "Michael McGlen", role: "Gangster", sanity: 3, stamina: 7, focus: 1, money: 8, clues: 0,
+    skills: { speed: 5, sneak: 4, fight: 6, will: 4, lore: 3, luck: 3 },
+    ability: "Strong Body: reduce every Stamina loss by 1 (minimum 0)." },
+  { key: "monterey-jack", name: "Monterey Jack", role: "Archaeologist", sanity: 3, stamina: 7, focus: 2, money: 7, clues: 0,
+    skills: { speed: 4, sneak: 3, fight: 5, will: 3, lore: 4, luck: 5 },
+    ability: "Archaeology: when drawing Unique Items, draw one extra, then discard one of them." },
+  { key: "sister-mary", name: "Sister Mary", role: "Nun", sanity: 7, stamina: 3, focus: 1, money: 0, clues: 0, status: ["Blessed"],
+    skills: { speed: 4, sneak: 4, fight: 3, will: 4, lore: 4, luck: 6 },
+    ability: "Guardian Angel: never Lost in Time and Space. Go to the Asylum if Sanity is 0, the Hospital if Stamina is 0, or South Church otherwise." },
+  { key: "vincent-lee", name: "Vincent Lee", role: "Doctor", sanity: 5, stamina: 5, focus: 2, money: 9, clues: 1,
+    skills: { speed: 3, sneak: 5, fight: 3, will: 4, lore: 5, luck: 4 },
+    ability: "Physician: in Upkeep, restore 1 Stamina to yourself or someone in your location (not above their maximum)." }
+];
+// Doom track lengths. The max is also editable on screen.
+const ARKHAM_ANCIENT_ONES = {
+  "Azathoth": 14, "Cthulhu": 13, "Hastur": 13, "Ithaqua": 11,
+  "Nyarlathotep": 11, "Shub-Niggurath": 12, "Yig": 10, "Yog-Sothoth": 12
+};
+const ARKHAM_SKILL_PAIRS = [["speed", "sneak"], ["fight", "will"], ["lore", "luck"]];
+const ARKHAM_STATUSES = ["Delayed", "Blessed", "Cursed", "Retainer", "Deputy"];
+const ARKHAM_MAX_PLAYERS = 8;
+const ARKHAM_TERROR_EVENTS = [
+  { at: 3, text: "General Store closed" },
+  { at: 6, text: "Curiositie Shoppe closed" },
+  { at: 9, text: "Ye Olde Magick Shoppe closed" },
+  { at: 10, text: "Monster limit removed!" }
+];
+// Limits for a number of players
+function arkhamLimits(players) {
+  const n = Math.min(ARKHAM_MAX_PLAYERS, Math.max(1, players));
+  return { monsters: n + 3, outskirts: 8 - n, gates: 9 - Math.ceil(n / 2) };
+}
+
 // ---- GAME LIST ----
 // Keys are stored as game_type in saved sessions, so don't rename them.
 const GAMES = {
@@ -170,5 +243,6 @@ const GAMES = {
   gloomhaven_jotl: {
     label: "Gloomhaven: Jaws of the Lion", short: "JotL", panel: "panel-gloomhaven",
     classes: JOTL_CLASSES, conditions: JOTL_CONDITIONS
-  }
+  },
+  arkham_2e: { label: "Arkham Horror 2e", short: "AH2e", panel: "panel-arkham" }
 };

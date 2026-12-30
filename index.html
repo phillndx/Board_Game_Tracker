@@ -430,6 +430,28 @@
       resize: vertical;
     }
 
+    /* Arkham Horror 2e */
+    .ark-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .ark-tile {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .ark-tile.alert { border-color: var(--danger); }
+    .ark-tile .label { font-size: 0.82rem; color: var(--muted); }
+    .ark-tile .value { font-size: 1.3rem; font-weight: 700; margin: 2px 0 6px; }
+    .ark-note { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+    .ark-alert { color: #ff9c9c; font-weight: 600; }
+    .ark-stops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; flex: 1; max-width: 210px; margin-left: 10px; }
+    .ark-stops button { padding: 5px 2px; font-size: 0.82rem; }
+    .ark-stops button.on { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+
     /* Modal */
     .modal-backdrop {
       position: fixed;
@@ -595,7 +617,40 @@
           <textarea id="ghNotes" placeholder="Scenario number, goal, chests looted, or where you left off…"></textarea>
         </div>
       </section>
-    </div>
+
+      <!-- ARKHAM HORROR 2E PANEL -->
+      <section id="panel-arkham" class="panel">
+        <div class="card">
+          <details class="reminder">
+            <summary>Quick Turn Sequence Reminder</summary>
+            <ul>
+              <li><strong>1. Upkeep:</strong> Refresh exhausted cards, resolve upkeep effects, then move your skill sliders (up to your <strong>Focus</strong> in total stops).</li>
+              <li><strong>2. Movement:</strong> Move up to your <strong>Speed</strong>. Evade or fight a monster when you leave its space or end your move there. In an Other World, move to the second area, or return to Arkham if you're already there. If you're Delayed, stand up instead of moving.</li>
+              <li><strong>3. Arkham Encounters:</strong> At a location with no gate, draw a location card or use its special ability. At an open gate, you're drawn through it, unless you just came back (Explored marker): then you may try to close it with a Lore or Fight check, and spend 5 Clues to seal it.</li>
+              <li><strong>4. Other World Encounters:</strong> If you're in an Other World, draw gate cards until one matches a color shown there.</li>
+              <li><strong>5. Mythos:</strong> Draw a Mythos card. Open a gate (add 1 Doom and a monster), or if one is already open there, a monster surge. Place the Clue, move monsters, then resolve the card's text.</li>
+            </ul>
+          </details>
+        </div>
+
+        <div id="arkAlerts"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Arkham Board</h2>
+            <span id="arkPlayerCount" class="ark-note"></span>
+          </div>
+          <div id="arkBoard"></div>
+        </div>
+
+        <div class="card-header">
+          <h2 id="arkHeading">Investigators</h2>
+          <div id="arkHostControls" style="display:flex; gap:8px;">
+            <button id="arkAddPlayerBtn" class="btn-sm">+ Add Investigator</button>
+          </div>
+        </div>
+        <div id="arkPlayers" class="grid-2"></div>
+      </section>    </div>
   </div>
 
   <!-- Monster Group Modal -->
@@ -657,7 +712,7 @@
     </div>
   </div>
 
-  <script src="games.js?v=4"></script>
+  <script src="games.js?v=5"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -780,11 +835,36 @@
       };
     }
 
+    function newArkhamPlayer(name, key) {
+      const inv = ARKHAM_INVESTIGATORS.find(i => i.key === key) || ARKHAM_INVESTIGATORS[0];
+      return {
+        name, investigator: inv.key,
+        sanity: inv.sanity, maxSanity: inv.sanity,
+        stamina: inv.stamina, maxStamina: inv.stamina,
+        money: inv.money, clues: inv.clues,
+        status: [...(inv.status || [])],
+        stops: [0, 0, 0]
+      };
+    }
+
+    function defaultArkhamState() {
+      return {
+        ancientOne: "Azathoth", doom: 0, maxDoom: ARKHAM_ANCIENT_ONES["Azathoth"],
+        terror: 0, monsters: 0, outskirts: 0, gates: 0,
+        environment: "", rumor: "",
+        players: [
+          newArkhamPlayer("Player 1", ARKHAM_INVESTIGATORS[0].key),
+          newArkhamPlayer("Player 2", ARKHAM_INVESTIGATORS[1].key)
+        ]
+      };
+    }
+
     // Starting state for each game key in GAMES (games.js)
     const DEFAULT_STATES = {
       karak: defaultKarakState,
       gloomhaven_2e: defaultGhState,
-      gloomhaven_jotl: defaultJotlState
+      gloomhaven_jotl: defaultJotlState,
+      arkham_2e: defaultArkhamState
     };
 
     let sessions = [];
@@ -795,7 +875,8 @@
     let state = {
       karak: defaultKarakState(),
       gloomhaven_2e: defaultGhState(),
-      gloomhaven_jotl: defaultJotlState()
+      gloomhaven_jotl: defaultJotlState(),
+      arkham_2e: defaultArkhamState()
     };
     let saveTimer = null;
 
@@ -854,8 +935,8 @@
 
     function syncPlayerDropdown() {
       const sel = document.getElementById("playerViewSelect");
-      const list = activeGame === "karak"
-        ? (state.karak.players || []).map(p => p.name).filter(Boolean)
+      const list = GAMES[activeGame].panel !== "panel-gloomhaven"
+        ? (state[activeGame].players || []).map(p => p.name).filter(Boolean)
         : (ghState().entities || []).filter(e => !e.group).map(e => e.name).filter(Boolean);
 
       const uniqueNames = [...new Set(list)];
@@ -878,6 +959,8 @@
       document.getElementById("copyPlayerLinkBtn").disabled = host;
       document.getElementById("karakHostControls").classList.toggle("hidden", !host);
       document.getElementById("ghHostControls").classList.toggle("hidden", !host);
+      document.getElementById("arkHostControls").classList.toggle("hidden", !host);
+      document.getElementById("arkHeading").textContent = host ? "Investigators" : `${activePlayerFilter} ${"\u2014"} Your Investigator`;
       document.getElementById("archiveBtn").classList.toggle("hidden", !host);
       document.getElementById("newSessionBtn").classList.toggle("hidden", !host);
       document.getElementById("karakHeading").textContent = host ? "Players" : `${activePlayerFilter} — Your Card`;
@@ -1634,6 +1717,250 @@
       scheduleSave();
     });
 
+    // ---- ARKHAM HORROR 2E RENDER ----
+    const arkOpenAbilities = new Set();
+
+    function clampNum(val, min, max) {
+      return Math.min(max, Math.max(min, Math.round(Number(val) || 0)));
+    }
+
+    function renderArkhamBoard() {
+      const ark = state.arkham_2e;
+      const host = isHostView();
+      const count = ark.players.length;
+      const lim = arkhamLimits(count);
+      const noLimit = ark.terror >= 10;
+
+      const alerts = [];
+      if (ark.doom >= ark.maxDoom) alerts.push("The doom track is full. The Ancient One awakens!");
+      if (ark.gates >= lim.gates) alerts.push(`${ark.gates} gates are open (max ${lim.gates}). The Ancient One awakens!`);
+      if (noLimit && ark.monsters >= lim.monsters * 2) alerts.push(`Terror is 10 and there are ${ark.monsters} monsters. The Ancient One awakens!`);
+      document.getElementById("arkAlerts").innerHTML =
+        alerts.map(a => `<div class="leader-banner" style="border-color:var(--danger);">${a}</div>`).join("");
+      document.getElementById("arkPlayerCount").textContent =
+        `Limits for ${count} investigator${count === 1 ? "" : "s"}`;
+
+      const tile = (key, label, value, note, alert) => `
+        <div class="ark-tile ${alert ? "alert" : ""}">
+          <div class="label">${label}</div>
+          <div class="value">${value}</div>
+          ${host ? `<div class="stepper">
+            <button class="btn-sm" data-ark="${key}" data-delta="-1" aria-label="Decrease ${label}">&minus;</button>
+            <button class="btn-sm" data-ark="${key}" data-delta="1" aria-label="Increase ${label}">+</button>
+          </div>` : ""}
+          <div class="ark-note ${alert ? "ark-alert" : ""}">${note}</div>
+        </div>`;
+
+      const monsterNote = noLimit ? `No limit. Awakens at ${lim.monsters * 2}`
+        : ark.monsters > lim.monsters ? "Over the limit: move extras to the Outskirts"
+        : ark.monsters === lim.monsters ? "Full: new monsters go to the Outskirts" : "In Arkham and the Sky";
+      const outskirtsNote = noLimit ? "Not used at Terror 10"
+        : ark.outskirts > lim.outskirts ? "Over the limit: empty it and raise Terror by 1" : "Going over raises Terror";
+      const closed = ARKHAM_TERROR_EVENTS.filter(e => ark.terror >= e.at).map(e => e.text);
+      const next = ARKHAM_TERROR_EVENTS.find(e => ark.terror < e.at);
+      const terrorNote = closed.length ? closed.join("<br>") : `Next at ${next.at}: ${next.text}`;
+      const pct = Math.min(100, (ark.doom / ark.maxDoom) * 100);
+      const aoOpts = Object.keys(ARKHAM_ANCIENT_ONES).map(n =>
+        `<option value="${n}" ${ark.ancientOne === n ? "selected" : ""}>${n}</option>`).join("");
+
+      const board = document.getElementById("arkBoard");
+      board.innerHTML = `
+        <div class="stat-row" style="border-top:0; flex-wrap:wrap; gap:8px;">
+          ${host ? `<select data-arkao aria-label="Ancient One">${aoOpts}</select>` : `<strong>${escapeHtml(ark.ancientOne)}</strong>`}
+          <div class="stepper">
+            <span>Doom</span>
+            ${host ? `<button class="btn-sm" data-ark="doom" data-delta="-1" aria-label="Decrease Doom">&minus;</button>` : ""}
+            <span>${ark.doom} / ${ark.maxDoom}</span>
+            ${host ? `<button class="btn-sm" data-ark="doom" data-delta="1" aria-label="Increase Doom">+</button>
+            <button class="btn-sm" data-ark="maxDoom" data-delta="-1" title="Decrease max Doom">M&minus;</button>
+            <button class="btn-sm" data-ark="maxDoom" data-delta="1" title="Increase max Doom">M+</button>` : ""}
+          </div>
+        </div>
+        <div class="hp-bar-wrap" style="margin-bottom:12px;"><div class="hp-bar ${pct >= 70 ? "low" : ""}" style="width:${pct}%"></div></div>
+        <div class="ark-grid">
+          ${tile("terror", "Terror", `${ark.terror} / 10`, terrorNote, noLimit)}
+          ${tile("gates", "Gates Open", `${ark.gates} / ${lim.gates}`, `Awakens at ${lim.gates}`, ark.gates >= lim.gates - 1)}
+          ${tile("monsters", "Monsters", noLimit ? ark.monsters : `${ark.monsters} / ${lim.monsters}`, monsterNote, noLimit ? ark.monsters >= lim.monsters * 2 : ark.monsters >= lim.monsters)}
+          ${tile("outskirts", "Outskirts", noLimit ? ark.outskirts : `${ark.outskirts} / ${lim.outskirts}`, outskirtsNote, !noLimit && ark.outskirts > lim.outskirts)}
+        </div>
+        ${[["environment", "Environment", "e.g. -1 to all Speed checks"], ["rumor", "Rumor", "Active Rumor and how to end it"]].map(([key, label, hint]) =>
+          host ? `<div class="field" style="margin:12px 0 0;"><label>${label}
+              <input type="text" data-arktext="${key}" value="${escapeHtml(ark[key] || "")}" placeholder="${hint}" style="width:100%; margin-top:4px;" /></label></div>`
+          : ark[key] ? `<div class="stat-row"><span><strong>${label}:</strong> ${escapeHtml(ark[key])}</span></div>` : "").join("")}
+      `;
+
+      if (!host) return;
+      const max = { terror: 10, gates: 20, monsters: 99, outskirts: 99, maxDoom: 30 };
+      board.querySelectorAll("[data-ark]").forEach(b => b.addEventListener("click", () => {
+        const key = b.dataset.ark;
+        ark[key] = clampNum(ark[key] + Number(b.dataset.delta), key === "maxDoom" ? 1 : 0, key === "doom" ? ark.maxDoom : max[key]);
+        ark.doom = Math.min(ark.doom, ark.maxDoom);
+        renderArkhamBoard(); scheduleSave();
+      }));
+      board.querySelector("[data-arkao]").addEventListener("change", e => {
+        ark.ancientOne = e.target.value;
+        ark.maxDoom = ARKHAM_ANCIENT_ONES[ark.ancientOne];
+        ark.doom = Math.min(ark.doom, ark.maxDoom);
+        renderArkhamBoard(); scheduleSave();
+      });
+      board.querySelectorAll("[data-arktext]").forEach(inp => inp.addEventListener("input", () => {
+        ark[inp.dataset.arktext] = inp.value;
+        scheduleSave();
+      }));
+    }
+
+    function renderArkham() {
+      const ark = state.arkham_2e;
+      const host = isHostView();
+      renderArkhamBoard();
+      document.getElementById("arkAddPlayerBtn").disabled = ark.players.length >= ARKHAM_MAX_PLAYERS;
+
+      const wrap = document.getElementById("arkPlayers");
+      wrap.innerHTML = "";
+      wrap.classList.toggle("single-view", !host);
+
+      ark.players.forEach((p, idx) => {
+        if (!host && p.name !== activePlayerFilter) return;
+        const inv = ARKHAM_INVESTIGATORS.find(i => i.key === p.investigator) || ARKHAM_INVESTIGATORS[0];
+        const out = p.sanity <= 0 && p.stamina <= 0 ? "Devoured"
+          : p.sanity <= 0 ? "Insane: go to Arkham Asylum"
+          : p.stamina <= 0 ? "Unconscious: go to St. Mary's Hospital" : "";
+
+        const opts = ARKHAM_INVESTIGATORS.map(i =>
+          `<option value="${i.key}" ${i === inv ? "selected" : ""}>${escapeHtml(i.name)}, ${i.role}</option>`).join("");
+        const meter = (key, maxKey, label) => `
+          <div class="stat-row">
+            <span>${label}</span>
+            <div class="stepper">
+              <button class="btn-sm" data-pstep="${key}" data-delta="-1" aria-label="Decrease ${label}">&minus;</button>
+              <span>${p[key]} / ${p[maxKey]}</span>
+              <button class="btn-sm" data-pstep="${key}" data-delta="1" aria-label="Increase ${label}">+</button>
+              <button class="btn-sm" data-pstep="${maxKey}" data-delta="-1" title="Decrease max ${label}">M&minus;</button>
+              <button class="btn-sm" data-pstep="${maxKey}" data-delta="1" title="Increase max ${label}">M+</button>
+            </div>
+          </div>`;
+        const counter = (key, label) => `
+          <div class="stat-row">
+            <span>${label}</span>
+            <div class="stepper">
+              <button class="btn-sm" data-pstep="${key}" data-delta="-1" aria-label="Decrease ${label}">&minus;</button>
+              <input type="number" min="0" data-pnum="${key}" value="${p[key]}" aria-label="${label}" style="width:66px; padding:4px 6px; text-align:center;" />
+              <button class="btn-sm" data-pstep="${key}" data-delta="1" aria-label="Increase ${label}">+</button>
+            </div>
+          </div>`;
+        const title = s => s[0].toUpperCase() + s.slice(1);
+        const sliders = ARKHAM_SKILL_PAIRS.map(([a, b], pair) => `
+          <div class="stat-row">
+            <span>${title(a)} / ${title(b)}</span>
+            <div class="ark-stops">
+              ${[0, 1, 2, 3].map(s => `<button class="${p.stops[pair] === s ? "on" : ""}" data-pair="${pair}" data-stop="${s}"
+                aria-pressed="${p.stops[pair] === s}" aria-label="${title(a)} ${inv.skills[a] - 3 + s}, ${title(b)} ${inv.skills[b] - s}">${inv.skills[a] - 3 + s} / ${inv.skills[b] - s}</button>`).join("")}
+            </div>
+          </div>`).join("");
+
+        const card = document.createElement("div");
+        card.className = `card player-card ${out ? "unconscious" : ""}`;
+        card.innerHTML = `
+          <div class="hero-header-row">
+            <div class="karak-portrait-wrap" title="${escapeHtml(inv.name)}">
+              <img src="images/arkham/ark-${inv.key}.jpeg" alt="${escapeHtml(inv.name)}"
+                   onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+              <div class="karak-portrait-fallback" style="background:#16292a; color:#9fd6cb; font-size:2.2rem; font-weight:700;">${inv.name.replace(/"/g, "").split(" ").map(w => w[0]).join("")}</div>
+            </div>
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+                <input type="text" value="${escapeHtml(p.name)}" data-pname style="font-weight:600; flex:1; min-width:90px;" ${host ? "" : "readonly"} />
+                ${host ? `<button class="btn-sm btn-danger" data-premove title="Remove investigator">&#10005;</button>` : ""}
+              </div>
+              <select data-pinv style="width:100%;" aria-label="Investigator">${opts}</select>
+            </div>
+          </div>
+          ${out ? `<div style="margin-bottom:6px;"><span class="badge badge-dead">${out}</span></div>` : ""}
+          ${meter("stamina", "maxStamina", "Stamina")}
+          ${meter("sanity", "maxSanity", "Sanity")}
+          ${counter("clues", "Clues")}
+          ${counter("money", "Money ($)")}
+          <div class="stat-row"><span>Focus</span><strong>${inv.focus}</strong></div>
+          ${sliders}
+          <div class="cond-wrap">${ARKHAM_STATUSES.map(s =>
+            `<button class="cond-pill ${p.status.includes(s) ? "on" : ""}" data-pstatus="${s}">${s}</button>`).join("")}</div>
+          <details class="reminder" style="margin-top:10px;" ${arkOpenAbilities.has(inv.key) ? "open" : ""}>
+            <summary>Investigator Ability</summary>
+            <p style="margin-top:6px;">${escapeHtml(inv.ability)}</p>
+          </details>
+        `;
+
+        const done = () => { renderArkham(); scheduleSave(); };
+        if (host) {
+          card.querySelector("[data-pname]").addEventListener("input", e => {
+            p.name = e.target.value;
+            syncPlayerDropdown();
+            scheduleSave();
+          });
+          card.querySelector("[data-premove]").addEventListener("click", () => {
+            if (!confirm(`Remove ${p.name || "this investigator"}?`)) return;
+            ark.players.splice(idx, 1);
+            syncPlayerDropdown();
+            done();
+          });
+        }
+        card.querySelector("[data-pinv]").addEventListener("change", e => {
+          // A new investigator means a fresh sheet, so check before replacing progress
+          const changed = JSON.stringify(p) !== JSON.stringify(newArkhamPlayer(p.name, p.investigator));
+          if (changed && !confirm("Switch investigator? This replaces the current stats, clues and money.")) {
+            e.target.value = inv.key;
+            return;
+          }
+          ark.players[idx] = newArkhamPlayer(p.name, e.target.value);
+          done();
+        });
+        card.querySelectorAll("[data-pstep]").forEach(b => b.addEventListener("click", () => {
+          const key = b.dataset.pstep;
+          const cap = key === "sanity" ? p.maxSanity : key === "stamina" ? p.maxStamina : 999;
+          p[key] = clampNum(p[key] + Number(b.dataset.delta), 0, cap);
+          p.sanity = Math.min(p.sanity, p.maxSanity);
+          p.stamina = Math.min(p.stamina, p.maxStamina);
+          done();
+        }));
+        card.querySelectorAll("[data-pnum]").forEach(inp => inp.addEventListener("change", () => {
+          p[inp.dataset.pnum] = clampNum(inp.value, 0, 999);
+          done();
+        }));
+        card.querySelectorAll("[data-stop]").forEach(b => b.addEventListener("click", () => {
+          p.stops[Number(b.dataset.pair)] = Number(b.dataset.stop);
+          done();
+        }));
+        card.querySelectorAll("[data-pstatus]").forEach(b => b.addEventListener("click", () => {
+          const s = b.dataset.pstatus;
+          const on = p.status.includes(s);
+          // Blessed and Cursed cancel out: gaining one while you have the other just removes it
+          const opposite = { Blessed: "Cursed", Cursed: "Blessed" }[s];
+          if (on) p.status = p.status.filter(x => x !== s);
+          else if (opposite && p.status.includes(opposite)) p.status = p.status.filter(x => x !== opposite);
+          else p.status.push(s);
+          done();
+        }));
+        card.querySelector("details").addEventListener("toggle", e => {
+          if (e.target.open) arkOpenAbilities.add(inv.key);
+          else arkOpenAbilities.delete(inv.key);
+        });
+
+        wrap.appendChild(card);
+      });
+    }
+
+    document.getElementById("arkAddPlayerBtn").addEventListener("click", () => {
+      const players = state.arkham_2e.players;
+      if (players.length >= ARKHAM_MAX_PLAYERS) return;
+      const free = ARKHAM_INVESTIGATORS.find(i => !players.some(p => p.investigator === i.key));
+      let n = players.length + 1;
+      while (players.some(p => p.name === `Player ${n}`)) n++;
+      players.push(newArkhamPlayer(`Player ${n}`, free.key));
+      syncPlayerDropdown();
+      renderArkham();
+      scheduleSave();
+    });
+
     // ---- SESSION BAR EVENTS ----
     document.getElementById("sessionSelect").addEventListener("change", e => {
       const s = sessions.find(x => x.id === e.target.value);
@@ -1714,6 +2041,7 @@
     function renderAll() {
       renderKarak();
       renderGh();
+      renderArkham();
     }
 
     // ---- INIT ----
