@@ -713,6 +713,7 @@
   </div>
 
   <script src="games.js?v=5"></script>
+  <script src="sync.js?v=1"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -878,6 +879,7 @@
       gloomhaven_jotl: defaultJotlState(),
       arkham_2e: defaultArkhamState()
     };
+    let activePlayerId = null; // follows the viewed player if the host renames them
     let saveTimer = null;
 
     // The Gloomhaven-style game the shared panel is showing
@@ -939,6 +941,13 @@
         ? (state[activeGame].players || []).map(p => p.name).filter(Boolean)
         : (ghState().entities || []).filter(e => !e.group).map(e => e.name).filter(Boolean);
 
+      const items = stateLists(state[activeGame]).flat();
+      const mine = !isHostView() && activePlayerId && items.find(x => x.id === activePlayerId);
+      if (mine && mine.name && mine.name !== activePlayerFilter) {
+        activePlayerFilter = mine.name;
+        updateUrlParams();
+      }
+
       const uniqueNames = [...new Set(list)];
       sel.innerHTML = `<option value="${ALL_PLAYERS}">All Players (Host)</option>`;
       uniqueNames.forEach(name => {
@@ -948,10 +957,13 @@
         sel.appendChild(opt);
       });
 
-      if (activePlayerFilter !== ALL_PLAYERS && !uniqueNames.includes(activePlayerFilter)) {
+      // Wait for the session to load, and for a rename in progress, before giving up on a player link
+      if (sync.id && !(mine && !mine.name) && !isHostView() && !uniqueNames.includes(activePlayerFilter)) {
         const match = uniqueNames.find(n => n.toLowerCase() === activePlayerFilter.toLowerCase());
         activePlayerFilter = match || ALL_PLAYERS;
       }
+      if (isHostView()) activePlayerId = null;
+      else if (!mine) activePlayerId = (items.find(x => x.name === activePlayerFilter) || {}).id || null;
 
       sel.value = activePlayerFilter;
       const host = isHostView();
@@ -997,44 +1009,184 @@
       } catch (e) {}
     }
 
+    // What this device knows about the loaded session on the server:
+    //   server/version: the newest saved state seen, and its updated_at
+    //   base: the state both sides agreed on, used to work out local changes
+    const sync = { id: null, game: null, version: null, server: null, base: null };
+    const POLL_MS = 2500;
+    let dirty = false;        // local changes not saved yet
+    let savePromise = null;   // a save in progress
+    let polling = false;
+    let lastActivity = 0;     // last time the user typed or tapped in a field
+    let pointerDown = false;
+
     function scheduleSave() {
+      addStateIds(state[activeGame], newItemId);
       saveLocal();
       if (!activeRoomCode || !currentSessionId) {
         setSyncStatus("Local only", "offline");
         return;
       }
+      dirty = true;
       setSyncStatus("Saving…", "saving");
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => {
-        const payload = state[activeGame];
-        const { error } = await sb
-          .from("game_sessions")
-          .update({
-            state_json: payload,
-            updated_at: new Date().toISOString()
-          })
-          .eq("id", currentSessionId)
-          .eq("room_code", activeRoomCode);
-
-        if (error) {
-          console.error(error);
-          setSyncStatus("Offline / Local", "offline");
-        } else {
-          const s = sessions.find(x => x.id === currentSessionId);
-          if (s) {
-            s.state_json = payload;
-            s.updated_at = new Date().toISOString();
-          }
-          setSyncStatus("Synced", "ok");
-          renderSessionMeta();
-        }
-      }, 600);
+      saveTimer = setTimeout(flushSave, 600);
     }
 
-    async function fetchSessions() {
+    // Save now if needed. Resolves to true once everything is saved.
+    async function flushSave() {
+      clearTimeout(saveTimer);
+      while (savePromise) await savePromise;
+      if (!dirty || !sync.id) return !dirty;
+      savePromise = saveSession();
+      let ok = false;
+      try {
+        ok = await savePromise;
+      } catch (e) {
+        console.error(e);
+      } finally {
+        savePromise = null;
+      }
+      if (!ok) {
+        dirty = true; // the next poll tries again
+        setSyncStatus("Offline / Local", "offline");
+      } else if (!dirty) {
+        setSyncStatus("Synced", "ok");
+      }
+      applyServerState();
+      return ok;
+    }
+
+    async function saveSession() {
+      const { id, game } = sync;
+      dirty = false;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const local = cloneState(state[game]);
+        const payload = mergeState(sync.base, local, sync.server);
+        // Only succeeds if nobody saved since the version we merged with
+        const { data, error } = await sb
+          .from("game_sessions")
+          .update({ state_json: payload, updated_at: new Date().toISOString() })
+          .eq("id", id)
+          .eq("room_code", activeRoomCode)
+          .eq("updated_at", sync.version)
+          .select();
+        if (error) {
+          console.error(error);
+          return false;
+        }
+        if (data && data.length) {
+          // Edits made while saving stay as changes on top of what was just saved
+          sync.base = local;
+          noteServerRow(data[0]);
+          return true;
+        }
+        const latest = await sb
+          .from("game_sessions")
+          .select("*")
+          .eq("id", id)
+          .eq("room_code", activeRoomCode);
+        if (latest.error || !latest.data.length) {
+          console.error(latest.error || "Session not found");
+          return false;
+        }
+        noteServerRow(latest.data[0]);
+      }
+      return false;
+    }
+
+    // Remember the newest server copy of the loaded session
+    function noteServerRow(row) {
+      sync.version = row.updated_at;
+      sync.server = addStateIds(cloneState(row.state_json));
+      const s = sessions.find(x => x.id === row.id);
+      if (s) Object.assign(s, row);
+      renderSessionMeta();
+    }
+
+    // Redrawing would interrupt someone who is typing, choosing from a list or mid-tap
+    function userIsBusy() {
+      if (pointerDown) return true;
+      const el = document.activeElement;
+      if (!el || !el.matches("#gameArea input, #gameArea textarea, #gameArea select, #playerViewSelect")) return false;
+      if (el.type === "number" && el.value !== el.defaultValue) return true;
+      return Date.now() - lastActivity < (el.tagName === "SELECT" ? 20000 : 4000);
+    }
+
+    // Bring other devices' changes onto this screen, keeping unsaved local ones
+    function applyServerState() {
+      if (!sync.id || sameState(sync.base, sync.server) || userIsBusy()) return;
+      const merged = mergeState(sync.base, state[sync.game], sync.server);
+      sync.base = cloneState(sync.server);
+      if (sameState(merged, state[sync.game])) return;
+      state[sync.game] = merged;
+
+      // Put the cursor back if someone left it in a field
+      const fields = () => [...document.querySelectorAll("#gameArea input, #gameArea textarea, #gameArea select")];
+      const before = fields();
+      const at = before.indexOf(document.activeElement);
+      syncPlayerDropdown();
+      renderAll();
+      saveLocal();
+      const after = fields();
+      if (at >= 0 && after.length === before.length && after[at] !== document.activeElement) {
+        after[at].focus({ preventScroll: true });
+      }
+    }
+
+    // Check for changes from other devices
+    async function pollSession() {
+      if (polling || savePromise || document.hidden || !activeRoomCode) return;
+      polling = true;
+      try {
+        if (!sync.id) {
+          await fetchSessions(true); // waiting for the first session in this room
+          return;
+        }
+        if (dirty) {
+          await flushSave();
+          return;
+        }
+        const { id, version } = sync;
+        const { data, error } = await sb
+          .from("game_sessions")
+          .select("*")
+          .eq("id", id)
+          .eq("room_code", activeRoomCode)
+          .neq("updated_at", version);
+        if (savePromise || dirty || sync.id !== id || sync.version !== version) return;
+        if (error) {
+          setSyncStatus("Offline / Local", "offline");
+          return;
+        }
+        if (data.length) noteServerRow(data[0]);
+        setSyncStatus("Synced", "ok");
+        applyServerState();
+      } catch (e) {
+        console.error(e);
+      } finally {
+        polling = false;
+      }
+    }
+
+    ["input", "keydown", "focusin", "pointerdown"].forEach(type =>
+      document.addEventListener(type, () => { lastActivity = Date.now(); }, true));
+    document.addEventListener("change", e => {
+      if (e.target.tagName === "SELECT") lastActivity = 0;
+    }, true);
+    document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+    ["pointerup", "pointercancel"].forEach(type =>
+      document.addEventListener(type, () => setTimeout(() => { pointerDown = false; }, 50), true));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) flushSave(); // phone locked or switched away
+      else pollSession();
+    });
+    async function fetchSessions(quiet = false) {
+      await flushSave();
       if (!activeRoomCode) {
         sessions = [];
         currentSessionId = null;
+        sync.id = null;
         setRoomUnlocked(false);
         document.getElementById("sessionSelect").innerHTML = `<option value="">Enter a Room Code above</option>`;
         document.getElementById("sessionMeta").textContent = "Enter your group's Room Code above to view or start a session.";
@@ -1043,12 +1195,14 @@
       }
 
       setRoomUnlocked(true);
-      setSyncStatus("Syncing…", "saving");
+      if (!quiet) setSyncStatus("Syncing…", "saving");
+      const room = activeRoomCode;
       const { data, error } = await sb
         .from("game_sessions")
         .select("*")
-        .eq("room_code", activeRoomCode)
+        .eq("room_code", room)
         .order("updated_at", { ascending: false });
+      if (room !== activeRoomCode) return; // moved to another room meanwhile
 
       if (error) {
         console.error(error);
@@ -1061,6 +1215,7 @@
 
       if (sessions.length === 0) {
         currentSessionId = null;
+        sync.id = null;
         applySessionGameVisibility();
         syncPlayerDropdown();
         renderSessionMeta();
@@ -1078,8 +1233,20 @@
       if (!session) return;
       currentSessionId = session.id;
       activeGame = GAMES[session.game_type] ? session.game_type : "karak";
-      if (session.state_json) {
-        state[activeGame] = session.state_json;
+      if (sync.id === session.id && dirty) {
+        // Reloading the same session with unsaved changes: merge instead of replacing them
+        noteServerRow(session);
+        state[activeGame] = mergeState(sync.base, state[activeGame], sync.server);
+        sync.base = cloneState(sync.server);
+      } else {
+        if (sync.id !== session.id) activePlayerId = null;
+        const loaded = addStateIds(cloneState(session.state_json || DEFAULT_STATES[activeGame]()));
+        state[activeGame] = loaded;
+        Object.assign(sync, {
+          id: session.id, game: activeGame, version: session.updated_at,
+          server: cloneState(loaded), base: cloneState(loaded)
+        });
+        dirty = false;
       }
       document.getElementById("sessionSelect").value = session.id;
       applySessionGameVisibility();
@@ -1164,7 +1331,8 @@
     }
 
     // ---- ROOM & PLAYER EVENTS ----
-    function applyRoomFilter(code) {
+    async function applyRoomFilter(code) {
+      await flushSave();
       activeRoomCode = normalizeRoom(code);
       document.getElementById("roomCodeInput").value = activeRoomCode;
       updateUrlParams();
@@ -1182,6 +1350,7 @@
 
     document.getElementById("playerViewSelect").addEventListener("change", e => {
       activePlayerFilter = e.target.value || ALL_PLAYERS;
+      activePlayerId = null;
       updateUrlParams();
       syncPlayerDropdown();
       renderAll();
@@ -1906,12 +2075,12 @@
         }
         card.querySelector("[data-pinv]").addEventListener("change", e => {
           // A new investigator means a fresh sheet, so check before replacing progress
-          const changed = JSON.stringify(p) !== JSON.stringify(newArkhamPlayer(p.name, p.investigator));
+          const changed = !sameState(p, { ...newArkhamPlayer(p.name, p.investigator), id: p.id });
           if (changed && !confirm("Switch investigator? This replaces the current stats, clues and money.")) {
             e.target.value = inv.key;
             return;
           }
-          ark.players[idx] = newArkhamPlayer(p.name, e.target.value);
+          ark.players[idx] = { ...newArkhamPlayer(p.name, e.target.value), id: p.id };
           done();
         });
         card.querySelectorAll("[data-pstep]").forEach(b => b.addEventListener("click", () => {
@@ -1962,12 +2131,18 @@
     });
 
     // ---- SESSION BAR EVENTS ----
-    document.getElementById("sessionSelect").addEventListener("change", e => {
-      const s = sessions.find(x => x.id === e.target.value);
+    document.getElementById("sessionSelect").addEventListener("change", async e => {
+      const id = e.target.value;
+      if (!(await flushSave()) && !confirm("Your last changes are not saved yet. Switch anyway and lose them?")) {
+        e.target.value = currentSessionId;
+        return;
+      }
+      const s = sessions.find(x => x.id === id);
       if (s) loadSessionIntoUI(s);
+      pollSession();
     });
 
-    document.getElementById("refreshBtn").addEventListener("click", fetchSessions);
+    document.getElementById("refreshBtn").addEventListener("click", () => fetchSessions());
 
     document.getElementById("archiveBtn").addEventListener("click", async () => {
       const s = sessions.find(x => x.id === currentSessionId);
@@ -2011,6 +2186,7 @@
       const group_name = document.getElementById("nsGroup").value.trim();
       const location = document.getElementById("nsLocation").value.trim();
       const initial = DEFAULT_STATES[game_type]();
+      await flushSave();
 
       setSyncStatus("Creating…", "saving");
       const { data, error } = await sb
@@ -2057,6 +2233,7 @@
     syncPlayerDropdown();
     renderAll();
     fetchSessions();
+    setInterval(pollSession, POLL_MS);
   </script>
 </body>
 </html>
