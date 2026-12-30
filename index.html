@@ -487,7 +487,10 @@
           <h1>Board Game Live Tracker</h1>
           <span id="activeGameBadge" class="game-pill hidden"></span>
         </div>
-        <span id="syncBadge" class="sync-badge">Enter Room Code</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span id="syncBadge" class="sync-badge">Enter Room Code</span>
+          <button id="hostAuthBtn" class="btn-sm">Host Sign In</button>
+        </div>
       </div>
 
       <!-- Required Room Code Gate -->
@@ -529,7 +532,14 @@
     <!-- Empty Room Notice -->
     <div id="emptyRoomNotice" class="room-gate-notice hidden">
       <h2>No Session Yet</h2>
-      <p>This room doesn't have a game set up yet. Click <strong>+ New Session</strong> above, choose a game, and then share your room or player link.</p>
+      <p id="emptyRoomPlayerText" class="hidden">The host hasn't started a game in this room yet. This page will update when they do.</p>
+      <p id="emptyRoomHostText">This room doesn't have a game set up yet. Click <strong>+ New Session</strong> above, choose a game, and then share your room or player link.</p>
+    </div>
+
+    <!-- Shown to players who haven't picked a character -->
+    <div id="choosePlayerNotice" class="room-gate-notice hidden">
+      <h2>Choose Your Player</h2>
+      <p>Pick your name under <strong>Player View</strong> above to see your card.</p>
     </div>
 
     <!-- Game Area (locked to the session's selected game) -->
@@ -653,6 +663,27 @@
       </section>    </div>
   </div>
 
+  <!-- Host Sign In Modal -->
+  <div id="hostModal" class="modal-backdrop">
+    <form id="hostForm" class="modal">
+      <h2>Host Sign In</h2>
+      <p class="ark-note" style="margin-bottom:12px;">Only the host needs an account. Players can use their link or the room code.</p>
+      <div class="field">
+        <label for="hostEmail">Email</label>
+        <input id="hostEmail" type="email" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label for="hostPassword">Password</label>
+        <input id="hostPassword" type="password" autocomplete="current-password" required />
+      </div>
+      <p id="hostError" class="ark-alert" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" id="hostCancel">Cancel</button>
+        <button type="submit" id="hostSubmit" class="btn-gold">Sign In</button>
+      </div>
+    </form>
+  </div>
+
   <!-- Monster Group Modal -->
   <div id="monsterGroupModal" class="modal-backdrop">
     <div class="modal">
@@ -713,7 +744,7 @@
   </div>
 
   <script src="games.js?v=5"></script>
-  <script src="sync.js?v=1"></script>
+  <script src="sync.js?v=2"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -748,7 +779,7 @@
       const clsObj = classes.find(c => c.key === portraitKey) || classes[0];
       const g = GH_GRAPHICS[portraitKey] || GH_GRAPHICS[kind];
       return `
-        <div class="karak-portrait-wrap clickable" data-toggle-kind="1" title="Click to toggle Hero / Monster">
+        <div class="karak-portrait-wrap ${isHost ? "clickable" : ""}" ${isHost ? `data-toggle-kind="1" title="Click to toggle Hero / Monster"` : ""}>
           <img src="${clsObj.img}" alt="${escapeHtml(clsObj.label)}"
                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
           <div class="karak-portrait-fallback" style="background:${g.bg};">${g.svg}</div>
@@ -879,6 +910,7 @@
       gloomhaven_jotl: defaultJotlState(),
       arkham_2e: defaultArkhamState()
     };
+    let isHost = false; // signed in with the host account (the database enforces this too)
     let activePlayerId = null; // follows the viewed player if the host renames them
     let saveTimer = null;
 
@@ -896,7 +928,11 @@
     }
 
     function isHostView() {
-      return activePlayerFilter === ALL_PLAYERS || !activePlayerFilter;
+      return isHost && !hasChosenPlayer();
+    }
+
+    function hasChosenPlayer() {
+      return Boolean(activePlayerFilter) && activePlayerFilter !== ALL_PLAYERS;
     }
 
     function setRoomUnlocked(unlocked) {
@@ -917,6 +953,8 @@
     function applySessionGameVisibility() {
       const hasSession = Boolean(currentSessionId);
       document.getElementById("emptyRoomNotice").classList.toggle("hidden", !activeRoomCode || hasSession);
+      document.getElementById("emptyRoomHostText").classList.toggle("hidden", !isHost);
+      document.getElementById("emptyRoomPlayerText").classList.toggle("hidden", isHost);
       document.getElementById("gameArea").classList.toggle("hidden", !hasSession);
 
       const badge = document.getElementById("activeGameBadge");
@@ -939,17 +977,17 @@
       const sel = document.getElementById("playerViewSelect");
       const list = GAMES[activeGame].panel !== "panel-gloomhaven"
         ? (state[activeGame].players || []).map(p => p.name).filter(Boolean)
-        : (ghState().entities || []).filter(e => !e.group).map(e => e.name).filter(Boolean);
+        : (ghState().entities || []).filter(e => !e.group && (isHost || detectGhKind(e) === "hero")).map(e => e.name).filter(Boolean);
 
       const items = stateLists(state[activeGame]).flat();
-      const mine = !isHostView() && activePlayerId && items.find(x => x.id === activePlayerId);
+      const mine = hasChosenPlayer() && activePlayerId && items.find(x => x.id === activePlayerId);
       if (mine && mine.name && mine.name !== activePlayerFilter) {
         activePlayerFilter = mine.name;
         updateUrlParams();
       }
 
       const uniqueNames = [...new Set(list)];
-      sel.innerHTML = `<option value="${ALL_PLAYERS}">All Players (Host)</option>`;
+      sel.innerHTML = `<option value="${ALL_PLAYERS}">${isHost ? "All Players (Host)" : "Choose your player"}</option>`;
       uniqueNames.forEach(name => {
         const opt = document.createElement("option");
         opt.value = name;
@@ -958,25 +996,30 @@
       });
 
       // Wait for the session to load, and for a rename in progress, before giving up on a player link
-      if (sync.id && !(mine && !mine.name) && !isHostView() && !uniqueNames.includes(activePlayerFilter)) {
+      if (sync.id && !(mine && !mine.name) && hasChosenPlayer() && !uniqueNames.includes(activePlayerFilter)) {
         const match = uniqueNames.find(n => n.toLowerCase() === activePlayerFilter.toLowerCase());
         activePlayerFilter = match || ALL_PLAYERS;
       }
-      if (isHostView()) activePlayerId = null;
+      if (!hasChosenPlayer()) activePlayerId = null;
       else if (!mine) activePlayerId = (items.find(x => x.name === activePlayerFilter) || {}).id || null;
 
       sel.value = activePlayerFilter;
       const host = isHostView();
-      document.getElementById("showHostViewBtn").classList.toggle("hidden", host);
-      document.getElementById("copyPlayerLinkBtn").disabled = host;
+      const chosen = hasChosenPlayer();
+      const mineTitle = label => chosen ? `${activePlayerFilter} — ${label}` : label;
+      document.getElementById("choosePlayerNotice").classList.toggle("hidden", isHost || chosen || !sync.id);
+      document.getElementById("showHostViewBtn").classList.toggle("hidden", !isHost || host);
+      document.getElementById("copyPlayerLinkBtn").disabled = !chosen;
+      document.getElementById("ghRoundControls").classList.toggle("hidden", !isHost);
+      document.getElementById("ghNotes").readOnly = !isHost;
       document.getElementById("karakHostControls").classList.toggle("hidden", !host);
       document.getElementById("ghHostControls").classList.toggle("hidden", !host);
       document.getElementById("arkHostControls").classList.toggle("hidden", !host);
-      document.getElementById("arkHeading").textContent = host ? "Investigators" : `${activePlayerFilter} ${"\u2014"} Your Investigator`;
+      document.getElementById("arkHeading").textContent = host ? "Investigators" : mineTitle("Your Investigator");
       document.getElementById("archiveBtn").classList.toggle("hidden", !host);
       document.getElementById("newSessionBtn").classList.toggle("hidden", !host);
-      document.getElementById("karakHeading").textContent = host ? "Players" : `${activePlayerFilter} — Your Card`;
-      document.getElementById("ghHeading").textContent = host ? "Turn Order & Initiative" : `${activePlayerFilter} — Your Character`;
+      document.getElementById("karakHeading").textContent = host ? "Players" : mineTitle("Your Card");
+      document.getElementById("ghHeading").textContent = host ? "Turn Order & Initiative" : mineTitle("Your Character");
     }
 
     // ---- SYNC & PERSISTENCE ----
@@ -1057,6 +1100,40 @@
       return ok;
     }
 
+    // The host reads and writes the table directly. Players have no table access,
+    // only functions that need the room code and can change just their own card.
+    function queryRoom(room) {
+      return isHost
+        ? sb.from("game_sessions").select("*").eq("room_code", room).order("updated_at", { ascending: false })
+        : sb.rpc("player_sessions", { p_room: room });
+    }
+
+    // Returns no rows if the session is still at the `known` version
+    function querySession(id, known = null) {
+      if (!isHost) return sb.rpc("player_session", { p_room: activeRoomCode, p_id: String(id), p_known: known });
+      const q = sb.from("game_sessions").select("*").eq("id", id).eq("room_code", activeRoomCode);
+      return known ? q.neq("updated_at", known) : q;
+    }
+
+    // Returns no rows if someone else saved since the version we merged with
+    function writeSession(id, payload) {
+      if (isHost) {
+        return sb.from("game_sessions")
+          .update({ state_json: payload, updated_at: new Date().toISOString() })
+          .eq("id", id)
+          .eq("room_code", activeRoomCode)
+          .eq("updated_at", sync.version)
+          .select();
+      }
+      const card = s => stateLists(s).flat().find(x => x.id === activePlayerId) || null;
+      const changed = !sameState(card(payload), card(sync.server));
+      return sb.rpc("save_player_card", {
+        p_room: activeRoomCode, p_id: String(id), p_version: sync.version,
+        p_card: changed ? card(payload) : null,
+        p_elements: payload.elements || null
+      });
+    }
+
     async function saveSession() {
       const { id, game } = sync;
       dirty = false;
@@ -1064,15 +1141,20 @@
         const local = cloneState(state[game]);
         const payload = mergeState(sync.base, local, sync.server);
         // Only succeeds if nobody saved since the version we merged with
-        const { data, error } = await sb
-          .from("game_sessions")
-          .update({ state_json: payload, updated_at: new Date().toISOString() })
-          .eq("id", id)
-          .eq("room_code", activeRoomCode)
-          .eq("updated_at", sync.version)
-          .select();
+        const { data, error } = await writeSession(id, payload);
         if (error) {
           console.error(error);
+          if (!isHost && ["42501", "22023"].includes(error.code)) {
+            // The database refused this change, so retrying won't help: go back to the saved copy
+            sync.base = local;
+            const latest = await querySession(id);
+            if (latest.data && latest.data.length) noteServerRow(latest.data[0]);
+            state[game] = cloneState(sync.server);
+            sync.base = cloneState(sync.server);
+            syncPlayerDropdown();
+            renderAll();
+            return true;
+          }
           return false;
         }
         if (data && data.length) {
@@ -1081,11 +1163,7 @@
           noteServerRow(data[0]);
           return true;
         }
-        const latest = await sb
-          .from("game_sessions")
-          .select("*")
-          .eq("id", id)
-          .eq("room_code", activeRoomCode);
+        const latest = await querySession(id);
         if (latest.error || !latest.data.length) {
           console.error(latest.error || "Session not found");
           return false;
@@ -1098,7 +1176,7 @@
     // Remember the newest server copy of the loaded session
     function noteServerRow(row) {
       sync.version = row.updated_at;
-      sync.server = addStateIds(cloneState(row.state_json));
+      sync.server = cleanState(addStateIds(cloneState(row.state_json)));
       const s = sessions.find(x => x.id === row.id);
       if (s) Object.assign(s, row);
       renderSessionMeta();
@@ -1148,12 +1226,7 @@
           return;
         }
         const { id, version } = sync;
-        const { data, error } = await sb
-          .from("game_sessions")
-          .select("*")
-          .eq("id", id)
-          .eq("room_code", activeRoomCode)
-          .neq("updated_at", version);
+        const { data, error } = await querySession(id, version);
         if (savePromise || dirty || sync.id !== id || sync.version !== version) return;
         if (error) {
           setSyncStatus("Offline / Local", "offline");
@@ -1197,11 +1270,7 @@
       setRoomUnlocked(true);
       if (!quiet) setSyncStatus("Syncing…", "saving");
       const room = activeRoomCode;
-      const { data, error } = await sb
-        .from("game_sessions")
-        .select("*")
-        .eq("room_code", room)
-        .order("updated_at", { ascending: false });
+      const { data, error } = await queryRoom(room);
       if (room !== activeRoomCode) return; // moved to another room meanwhile
 
       if (error) {
@@ -1240,7 +1309,7 @@
         sync.base = cloneState(sync.server);
       } else {
         if (sync.id !== session.id) activePlayerId = null;
-        const loaded = addStateIds(cloneState(session.state_json || DEFAULT_STATES[activeGame]()));
+        const loaded = cleanState(addStateIds(cloneState(session.state_json || DEFAULT_STATES[activeGame]())));
         state[activeGame] = loaded;
         Object.assign(sync, {
           id: session.id, game: activeGame, version: session.updated_at,
@@ -1285,7 +1354,7 @@
       if (!sessions.length) {
         const opt = document.createElement("option");
         opt.value = "";
-        opt.textContent = `No sessions in "${activeRoomCode}" — click + New Session`;
+        opt.textContent = isHost ? `No sessions in "${activeRoomCode}" — click + New Session` : "Waiting for the host";
         sel.appendChild(opt);
       }
     }
@@ -1296,7 +1365,7 @@
       const archBtn = document.getElementById("archiveBtn");
       if (!s) {
         meta.textContent = activeRoomCode
-          ? `Room Code: ${activeRoomCode}. Click + New Session to choose a game and start.`
+          ? `Room Code: ${activeRoomCode}. ${isHost ? "Click + New Session to choose a game and start." : "Waiting for the host to start a game."}`
           : "Enter your group's Room Code above to view or start a session.";
         archBtn.disabled = true;
         return;
@@ -1310,7 +1379,7 @@
         <span><strong>Room:</strong> ${escapeHtml(s.room_code || "—")}</span>
         <span><strong>Group:</strong> ${escapeHtml(s.group_name || "—")}</span>
         <span><strong>Location:</strong> ${escapeHtml(s.location || "—")}</span>
-        <span><strong>View:</strong> ${escapeHtml(isHostView() ? "Host (All)" : activePlayerFilter)}</span>
+        <span><strong>View:</strong> ${escapeHtml(isHostView() ? "Host (All)" : hasChosenPlayer() ? activePlayerFilter : "—")}</span>
         <span><strong>Updated:</strong> ${updated}</span>
       `;
     }
@@ -1325,7 +1394,7 @@
       const url = new URL(window.location.href);
       if (activeRoomCode) url.searchParams.set("room", activeRoomCode);
       else url.searchParams.delete("room");
-      if (!isHostView()) url.searchParams.set("player", activePlayerFilter);
+      if (hasChosenPlayer()) url.searchParams.set("player", activePlayerFilter);
       else url.searchParams.delete("player");
       window.history.replaceState({}, "", url.toString());
     }
@@ -1348,8 +1417,14 @@
       if (e.key === "Enter") applyRoomFilter(e.target.value);
     });
 
-    document.getElementById("playerViewSelect").addEventListener("change", e => {
-      activePlayerFilter = e.target.value || ALL_PLAYERS;
+    document.getElementById("playerViewSelect").addEventListener("change", async e => {
+      const next = e.target.value || ALL_PLAYERS;
+      // Players save one card at a time, so finish this one before switching
+      if (!isHost && !(await flushSave())) {
+        e.target.value = activePlayerFilter;
+        return;
+      }
+      activePlayerFilter = next;
       activePlayerId = null;
       updateUrlParams();
       syncPlayerDropdown();
@@ -1384,7 +1459,7 @@
     });
 
     document.getElementById("copyPlayerLinkBtn").addEventListener("click", async () => {
-      if (!activeRoomCode || isHostView()) return;
+      if (!activeRoomCode || !hasChosenPlayer()) return;
       const url = new URL(window.location.href);
       url.searchParams.set("room", activeRoomCode);
       url.searchParams.set("player", activePlayerFilter);
@@ -1616,7 +1691,7 @@
           return `<button class="cond-pill ${on ? "on" : ""}" data-cond="${c}">${c}</button>`;
         }).join("");
 
-        const classOpts = GAMES[ghGameKey()].classes.map(c =>
+        const classOpts = GAMES[ghGameKey()].classes.filter(c => isHost || c.key !== "monster").map(c =>
           `<option value="${c.key}" ${(ent.portrait || detectGhKind(ent)) === c.key ? "selected" : ""}>${c.label}</option>`
         ).join("");
 
@@ -1687,7 +1762,7 @@
           <div class="cond-wrap">${condHtml}</div>
         `;
 
-        card.querySelector("[data-toggle-kind]").addEventListener("click", () => {
+        card.querySelector("[data-toggle-kind]")?.addEventListener("click", () => {
           const cur = detectGhKind(ent);
           const next = cur === "hero" ? "monster" : "hero";
           ent.kind = next;
@@ -2220,6 +2295,86 @@
       renderArkham();
     }
 
+    // ---- HOST SIGN IN ----
+    const hostModal = document.getElementById("hostModal");
+
+    // Is this browser signed in with the host account?
+    async function checkHost() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return false;
+      const { data, error } = await sb.rpc("is_host");
+      if (error) return true; // offline: keep the sign-in, the database still checks every request
+      if (!data) await sb.auth.signOut();
+      return Boolean(data);
+    }
+
+    function setHost(on) {
+      isHost = on;
+      document.getElementById("hostAuthBtn").textContent = on ? "Sign Out" : "Host Sign In";
+    }
+
+    async function switchHost(on) {
+      setHost(on);
+      activePlayerFilter = ALL_PLAYERS;
+      activePlayerId = null;
+      dirty = false;
+      updateUrlParams();
+      syncPlayerDropdown();
+      renderAll();
+      applySessionGameVisibility();
+      await fetchSessions();
+    }
+
+    document.getElementById("hostAuthBtn").addEventListener("click", async () => {
+      if (isHost) {
+        if (!(await flushSave()) && !confirm("Your last changes are not saved yet. Sign out anyway and lose them?")) return;
+        setHost(false); // before signing out, so the sign-out event below has nothing to do
+        await sb.auth.signOut();
+        await switchHost(false);
+        return;
+      }
+      document.getElementById("hostError").textContent = "";
+      hostModal.classList.add("open");
+      document.getElementById("hostEmail").focus();
+    });
+
+    const closeHostModal = () => {
+      hostModal.classList.remove("open");
+      document.getElementById("hostPassword").value = "";
+    };
+    document.getElementById("hostCancel").addEventListener("click", closeHostModal);
+
+    document.getElementById("hostForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const btn = document.getElementById("hostSubmit");
+      const err = document.getElementById("hostError");
+      err.textContent = "";
+      btn.disabled = true;
+      try {
+        await flushSave();
+        const { error } = await sb.auth.signInWithPassword({
+          email: document.getElementById("hostEmail").value.trim(),
+          password: document.getElementById("hostPassword").value
+        });
+        if (error) err.textContent = `Could not sign in: ${error.message}`;
+        else if (!(await checkHost())) err.textContent = "That account isn't the host.";
+        else {
+          closeHostModal();
+          await switchHost(true);
+        }
+      } catch (ex) {
+        console.error(ex);
+        err.textContent = "Could not sign in. Check your connection and try again.";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Signed out in another tab, or the sign-in expired
+    sb.auth.onAuthStateChange(event => {
+      if (event === "SIGNED_OUT" && isHost) setTimeout(() => switchHost(false), 0);
+    });
+
     // ---- INIT ----
     loadLocal();
     const params = new URLSearchParams(window.location.search);
@@ -2232,8 +2387,15 @@
     applySessionGameVisibility();
     syncPlayerDropdown();
     renderAll();
-    fetchSessions();
-    setInterval(pollSession, POLL_MS);
+    checkHost()
+      .catch(e => { console.error(e); return false; })
+      .then(host => {
+        setHost(host);
+        syncPlayerDropdown();
+        renderAll();
+        return fetchSessions();
+      })
+      .finally(() => setInterval(pollSession, POLL_MS));
   </script>
 </body>
 </html>

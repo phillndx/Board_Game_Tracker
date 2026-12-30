@@ -38,6 +38,27 @@ function addStateIds(s, makeId = i => `L${i}`) {
   return s;
 }
 
+// Force saved values to the types the page expects. Players can write their own
+// card, so nothing in it may reach the page as HTML.
+const NUMBER_KEYS = ["round", "turnIndex", "doom", "maxDoom", "terror", "monsters", "outskirts", "gates",
+  "hp", "maxHp", "init", "level", "gold", "xp", "weapon", "keys", "treasure",
+  "sanity", "maxSanity", "stamina", "maxStamina", "money", "clues"];
+const LIST_KEYS = ["conditions", "status", "stops", "spells"];
+function cleanState(s) {
+  const clean = obj => {
+    NUMBER_KEYS.forEach(k => { if (k in obj && typeof obj[k] !== "number") obj[k] = Number(obj[k]) || 0; });
+    LIST_KEYS.forEach(k => { if (k in obj && !Array.isArray(obj[k])) obj[k] = []; });
+  };
+  clean(s);
+  stateLists(s).forEach(list => list.forEach(clean));
+  if (isPlainObject(s.elements)) {
+    Object.keys(s.elements).forEach(k => {
+      if (!["inert", "strong", "waning"].includes(s.elements[k])) s.elements[k] = "inert";
+    });
+  }
+  return s;
+}
+
 const newItemId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 // Lists where order doesn't matter: keep everything either side added,
