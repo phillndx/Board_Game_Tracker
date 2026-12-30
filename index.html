@@ -496,6 +496,27 @@
     .dnd-group summary { cursor: pointer; font-weight: 600; }
     .dnd-summary { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--gold-dim); border-radius: 8px; }
 
+    /* Party window on player pages */
+    #partyWindow summary { cursor: pointer; font-weight: 700; color: var(--gold); }
+    .party-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
+    .party-member {
+      display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+    }
+    .party-member.down { border-color: var(--danger); }
+    .party-face {
+      position: relative; width: 46px; height: 46px; flex: none; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--gold-dim); background: #1b2438; color: #a9c4f5;
+      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.2rem;
+    }
+    .party-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .party-name { overflow-wrap: anywhere; }
+    .party-name span, .party-facts { font-size: 0.8rem; color: var(--muted); }
+    .party-bar { font-size: 0.84rem; margin-top: 3px; }
+    .party-bar .hp-bar-wrap { height: 6px; margin: 3px 0 4px; }
+    .party-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .party-tags .cond-pill { padding: 2px 8px; }
+
     /* Modal */
     .modal-backdrop {
       position: fixed;
@@ -588,6 +609,12 @@
 
     <!-- Game Area (locked to the session's selected game) -->
     <div id="gameArea" class="hidden">
+      <!-- Everyone else in the party, on player pages of co-operative games (party.js) -->
+      <details id="partyWindow" class="card hidden" open>
+        <summary>Your Party <span id="partyAlert" class="ark-alert"></span></summary>
+        <div id="partyList" class="party-list"></div>
+      </details>
+
       <!-- KARAK PANEL -->
       <section id="panel-karak" class="panel">
         <div class="card">
@@ -766,7 +793,7 @@
   <div id="linksModal" class="modal-backdrop">
     <div class="modal">
       <h2>Player Links</h2>
-      <p class="ark-note" style="margin-bottom:8px;">Send each player their own link. It opens only their card.</p>
+      <p class="ark-note" style="margin-bottom:8px;">Send each player their own link. It opens only their card. In team games they also see a summary of the rest of the party.</p>
       <div id="linksList" style="max-height:55vh; overflow-y:auto;"></div>
       <div class="modal-actions">
         <button id="linksClose">Close</button>
@@ -875,6 +902,7 @@
   <script src="games.js?v=6"></script>
   <script src="sync.js?v=4"></script>
   <script src="dnd.js?v=1"></script>
+  <script src="party.js?v=1"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -2278,6 +2306,10 @@
       }));
     }
 
+    const arkhamOut = p => (p.sanity <= 0 && p.stamina <= 0 ? "Devoured"
+      : p.sanity <= 0 ? "Insane: go to Arkham Asylum"
+      : p.stamina <= 0 ? "Unconscious: go to St. Mary's Hospital" : "");
+
     function renderArkham() {
       const ark = state.arkham_2e;
       const host = isHostView();
@@ -2291,9 +2323,7 @@
       ark.players.forEach((p, idx) => {
         if (!host && p.name !== activePlayerFilter) return;
         const inv = ARKHAM_INVESTIGATORS.find(i => i.key === p.investigator) || ARKHAM_INVESTIGATORS[0];
-        const out = p.sanity <= 0 && p.stamina <= 0 ? "Devoured"
-          : p.sanity <= 0 ? "Insane: go to Arkham Asylum"
-          : p.stamina <= 0 ? "Unconscious: go to St. Mary's Hospital" : "";
+        const out = arkhamOut(p);
 
         const opts = ARKHAM_INVESTIGATORS.map(i =>
           `<option value="${i.key}" ${i === inv ? "selected" : ""}>${escapeHtml(i.name)}, ${i.role}</option>`).join("");
@@ -2849,7 +2879,13 @@
       renderGh();
       renderArkham();
       renderStorm();
+      renderParty();
     }
+
+    // Remember on this device if a player folds the party window away
+    const partyWindow = document.getElementById("partyWindow");
+    partyWindow.open = localStorage.getItem("party_window") !== "closed";
+    partyWindow.addEventListener("toggle", () => localStorage.setItem("party_window", partyWindow.open ? "open" : "closed"));
 
     // ---- HOST SIGN IN ----
     const hostModal = document.getElementById("hostModal");
