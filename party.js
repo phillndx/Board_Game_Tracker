@@ -18,6 +18,16 @@ const PARTY_GAMES = {
       alert: arkhamOut(p)
     };
   },
+  tiny_epic_dungeons: p => {
+    const hero = tedHero(p), stats = tedStats(p);
+    return {
+      role: `${hero.name}, ${hero.role}`, img: `images/tinyepic/ted-${hero.key}.jpeg`,
+      bars: [["Health", p.hp, hero.hp], ["Focus", p.focus, hero.focus]],
+      facts: [`Defense ${stats.def}`, `Speed ${stats.speed}`],
+      tags: [],
+      alert: p.hp <= 0 ? "Unconscious" : ""
+    };
+  },
   stormwreck_isle: ent => {
     const hero = stormHero(ent);
     return {

@@ -43,7 +43,8 @@ function addStateIds(s, makeId = i => `L${i}`) {
 const NUMBER_KEYS = ["round", "turnIndex", "doom", "maxDoom", "terror", "monsters", "outskirts", "gates",
   "hp", "maxHp", "init", "level", "gold", "xp", "weapon", "keys", "treasure",
   "sanity", "maxSanity", "stamina", "maxStamina", "money", "clues",
-  "tempHp", "ac", "speed", "deathOk", "deathFail"];
+  "tempHp", "ac", "speed", "deathOk", "deathFail",
+  "act", "torch", "goblins", "killed", "altars", "focus"];
 const LIST_KEYS = ["conditions", "status", "stops", "spells"];
 function cleanState(s) {
   const clean = obj => {

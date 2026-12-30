@@ -508,6 +508,24 @@
     .dnd-group summary { cursor: pointer; font-weight: 600; }
     .dnd-summary { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--gold-dim); border-radius: 8px; }
 
+    /* Tiny Epic Dungeons */
+    .ted-track { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+    .ted-track span {
+      height: 38px; display: flex; align-items: center; justify-content: center; font-size: 1.05rem;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2);
+    }
+    .ted-track span.past { opacity: 0.35; }
+    .ted-track span.on { border: 2px solid var(--gold); background: var(--tint); box-shadow: 0 0 10px var(--glow); }
+    .ted-track span.skull { border-color: var(--danger); }
+    .ted-foe { border-color: #7d3333; }
+    .ted-win { color: #9de0b5; font-weight: 600; }
+    .ted-focus { background: var(--info); }
+    .ted-slot { margin-top: 8px; }
+    .ted-slot label { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; }
+    .ted-slot label span { width: 56px; color: var(--muted); }
+    .ted-slot select { flex: 1; min-width: 0; padding: 5px 8px; }
+    .ted-slot .ark-note { margin: 3px 0 0 64px; }
+
     /* Party window on player pages */
     #partyWindow summary { cursor: pointer; font-weight: 700; color: var(--gold); }
     .party-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
@@ -553,7 +571,7 @@
     .field label { font-size: 0.85rem; color: var(--muted); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   </style>
-  <link rel="stylesheet" href="themes.css?v=2" />
+  <link rel="stylesheet" href="themes.css?v=3" />
 </head>
 <body>
   <div class="container">
@@ -798,6 +816,37 @@
           </div>
         </div>
         <div id="stormCards" class="grid-2"></div>
+      </section>
+
+      <!-- TINY EPIC DUNGEONS PANEL (filled in by tinyepic.js) -->
+      <section id="panel-tinyepic" class="panel">
+        <div class="card">
+          <details class="reminder">
+            <summary>On Your Turn</summary>
+            <ul>
+              <li><strong>Move:</strong> Up to your Speed. Turning over a new room costs 1 Speed. You must stop when you enter a room with an enemy.</li>
+              <li><strong>1 Heroic Action:</strong> Rest, Search, Disarm a Trap, Cast a Spell, or Attack (melee or missile). This ends your movement.</li>
+              <li><strong>Free Actions:</strong> As many as you can pay for, like 2 focus to change a die by 1, or moving the torch down 1 to reveal the rooms next to you.</li>
+              <li><strong>Skill checks:</strong> Roll your dice and pick one, plus any 1s and 2s as bonuses. On a success, unused dice give focus, and unused 6s give health.</li>
+              <li><strong>Attacks:</strong> Beat the enemy's Defense, and the difference is the damage. If it survives, it strikes back: Enemy Die plus its bonus, minus your Defense.</li>
+              <li><strong>End your turn:</strong> The torch moves down 1 space (<strong>End Turn</strong> does this for you).</li>
+              <li><strong>Unconscious at 0 health:</strong> On your next turn you must Rest, then you may move.</li>
+            </ul>
+          </details>
+        </div>
+        <div id="tedBoard"></div>
+        <div class="card-header">
+          <h2 id="tedHeading">Heroes</h2>
+          <div id="tedHostControls" style="display:flex; gap:8px;">
+            <button id="tedAddBtn" class="btn-sm">+ Add Hero</button>
+            <button id="tedResetBtn" class="btn-sm btn-danger">New Dungeon</button>
+          </div>
+        </div>
+        <div id="tedPlayers" class="grid-2"></div>
+        <div class="card">
+          <div class="card-header"><h2>Notes</h2></div>
+          <textarea id="tedNotes" placeholder="Where you left off, or anything to remember"></textarea>
+        </div>
       </section>    </div>
   </div>
 
@@ -911,10 +960,11 @@
     </div>
   </div>
 
-  <script src="games.js?v=6"></script>
-  <script src="sync.js?v=4"></script>
+  <script src="games.js?v=7"></script>
+  <script src="sync.js?v=5"></script>
   <script src="dnd.js?v=1"></script>
-  <script src="party.js?v=1"></script>
+  <script src="tinyepic.js?v=1"></script>
+  <script src="party.js?v=2"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -1087,7 +1137,8 @@
       gloomhaven_2e: defaultGhState,
       gloomhaven_jotl: defaultJotlState,
       arkham_2e: defaultArkhamState,
-      stormwreck_isle: defaultStormState
+      stormwreck_isle: defaultStormState,
+      tiny_epic_dungeons: defaultTedState
     };
 
     let sessions = [];
@@ -1100,7 +1151,8 @@
       gloomhaven_2e: defaultGhState(),
       gloomhaven_jotl: defaultJotlState(),
       arkham_2e: defaultArkhamState(),
-      stormwreck_isle: defaultStormState()
+      stormwreck_isle: defaultStormState(),
+      tiny_epic_dungeons: defaultTedState()
     };
     let isHost = false; // signed in with the host account (the database enforces this too)
     let activePlayerId = null; // follows the viewed player if the host renames them
@@ -2743,6 +2795,7 @@
     }
 
     setupDndCreator();
+    setupTinyEpic();
     document.getElementById("stormPlaces").innerHTML = STORM_PLACES.map(p => `<option value="${p}">`).join("");
     [["stormPlace", "place"], ["stormNotes", "notes"]].forEach(([id, key]) =>
       document.getElementById(id).addEventListener("input", e => {
@@ -2898,6 +2951,7 @@
       renderGh();
       renderArkham();
       renderStorm();
+      renderTed();
       renderParty();
     }
 

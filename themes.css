@@ -50,3 +50,12 @@
   --gold: #7fc1ee;     --gold-dim: #2f6690;  --gold-hover: #3a74a1;
   --tint: #1a3a55;     --glow: rgba(127, 193, 238, 0.35);
 }
+
+/* Tiny Epic Dungeons: midnight blue dungeon, green torch flame, purple stone lettering */
+:root[data-game="tiny_epic_dungeons"] {
+  --bg: #0b0f1c;       --surface: #141a2e;   --surface-2: #1e263f;
+  --border: #3c466c;   --line: #252e4b;      --hover: #28324f;
+  --text: #edf0f8;     --muted: #9fa9c6;
+  --gold: #a9e34b;     --gold-dim: #6d42a8;  --gold-hover: #7c50ba;
+  --tint: #2a1d47;     --glow: rgba(169, 227, 75, 0.35);
+}

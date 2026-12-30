@@ -313,5 +313,6 @@ const GAMES = {
     classes: JOTL_CLASSES, conditions: JOTL_CONDITIONS
   },
   arkham_2e: { label: "Arkham Horror 2e", short: "AH2e", panel: "panel-arkham" },
-  stormwreck_isle: { label: "D&D: Dragons of Stormwreck Isle", short: "D&D", panel: "panel-stormwreck" }
+  stormwreck_isle: { label: "D&D: Dragons of Stormwreck Isle", short: "D&D", panel: "panel-stormwreck" },
+  tiny_epic_dungeons: { label: "Tiny Epic Dungeons", short: "TED", panel: "panel-tinyepic" }
 };
