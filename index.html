@@ -657,7 +657,7 @@
     </div>
   </div>
 
-  <script src="games.js?v=3"></script>
+  <script src="games.js?v=4"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -706,11 +706,34 @@
       return (cls && cls.hp) || null;
     }
 
+    function levelForXp(xp) {
+      return Math.max(1, XP_LEVELS.filter(min => (Number(xp) || 0) >= min).length);
+    }
+
+    // Set total XP; for a hero with a class and level, the level follows it
+    function setGhXp(ent, xp) {
+      ent.xp = Math.max(0, Math.round(Number(xp) || 0));
+      if (!ghHpTable(ent) || !ent.level) return;
+      const level = levelForXp(ent.xp);
+      if (level === ent.level) return;
+      ent.level = level;
+      applyGhLevelHp(ent);
+    }
+
+    // Set the level by hand, moving XP to that level's minimum if it doesn't match
+    function setGhLevel(ent, level) {
+      const min = XP_LEVELS[level - 1];
+      if (!ent.level) ent.xp = min + (Number(ent.xp) || 0);
+      if (levelForXp(ent.xp) !== level) ent.xp = min;
+      ent.level = level;
+      applyGhLevelHp(ent);
+    }
+
     // Set max HP from class and level, keeping any damage already taken
     function applyGhLevelHp(ent) {
       const table = ghHpTable(ent);
       if (!table) return;
-      ent.level = ent.level || 1;
+      ent.level = ent.level || levelForXp(ent.xp);
       const damage = Math.max(0, ent.maxHp - ent.hp);
       ent.maxHp = table[ent.level - 1];
       ent.hp = Math.max(0, ent.maxHp - damage);
@@ -1348,15 +1371,31 @@
                   ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<option value="${n}" ${ent.level === n ? "selected" : ""}>${n}</option>`).join("")}
                 </select>
               </label>` : "";
-        const counterHtml = isHero ? [["gold", "Gold"], ["xp", "XP"]].map(([key, label]) => `
+        // Sessions saved before XP was a running total: count their XP from the level's minimum
+        if (ghHpTable(ent) && ent.level && levelForXp(ent.xp) < ent.level) {
+          ent.xp = XP_LEVELS[ent.level - 1] + (Number(ent.xp) || 0);
+        }
+        const xpHint = !ghHpTable(ent) ? ""
+          : !ent.level ? "Pick a level"
+          : ent.level >= XP_LEVELS.length ? "Max level"
+          : `Level ${ent.level + 1} at ${XP_LEVELS[ent.level]}`;
+        const counterHtml = isHero ? `
           <div class="stat-row">
-            <span>${label}</span>
+            <span>Gold</span>
             <div class="stepper">
-              <button class="btn-sm" data-ecount="${key}" data-delta="-1" aria-label="Decrease ${label}">&minus;</button>
-              <span>${Number(ent[key]) || 0}</span>
-              <button class="btn-sm" data-ecount="${key}" data-delta="1" aria-label="Increase ${label}">+</button>
+              <button class="btn-sm" data-ecount="gold" data-delta="-1" aria-label="Decrease Gold">&minus;</button>
+              <span>${Number(ent.gold) || 0}</span>
+              <button class="btn-sm" data-ecount="gold" data-delta="1" aria-label="Increase Gold">+</button>
             </div>
-          </div>`).join("") : "";
+          </div>
+          <div class="stat-row">
+            <span>XP <small style="color:var(--muted);">${xpHint}</small></span>
+            <div class="stepper">
+              <button class="btn-sm" data-ecount="xp" data-delta="-1" aria-label="Decrease XP">&minus;</button>
+              <input type="number" min="0" value="${Number(ent.xp) || 0}" data-ef="xp" aria-label="Total XP" style="width:66px; padding:4px 6px; text-align:center;" />
+              <button class="btn-sm" data-ecount="xp" data-delta="1" aria-label="Increase XP">+</button>
+            </div>
+          </div>` : "";
 
         card.innerHTML = `
           <div class="hero-header-row">
@@ -1434,15 +1473,21 @@
           scheduleSave();
         });
         card.querySelector('[data-ef="level"]')?.addEventListener("change", e => {
-          ent.level = Number(e.target.value) || 1;
-          applyGhLevelHp(ent);
+          setGhLevel(ent, Number(e.target.value) || 1);
+          renderGh();
+          scheduleSave();
+        });
+        card.querySelector('[data-ef="xp"]')?.addEventListener("change", e => {
+          setGhXp(ent, e.target.value);
           renderGh();
           scheduleSave();
         });
         card.querySelectorAll("[data-ecount]").forEach(b => {
           b.addEventListener("click", () => {
             const key = b.dataset.ecount;
-            ent[key] = Math.max(0, (Number(ent[key]) || 0) + Number(b.dataset.delta));
+            const next = Math.max(0, (Number(ent[key]) || 0) + Number(b.dataset.delta));
+            if (key === "xp") setGhXp(ent, next);
+            else ent[key] = next;
             renderGh(); scheduleSave();
           });
         });

@@ -122,6 +122,9 @@ const GH_GRAPHICS = {
   }
 };
 
+// Total XP needed for levels 1-9
+const XP_LEVELS = [0, 45, 95, 150, 210, 275, 345, 420, 500];
+
 // Max HP at levels 1-9
 const HP_HIGH = [10, 12, 14, 16, 18, 20, 22, 24, 26];
 const HP_MID = [8, 9, 11, 12, 14, 15, 17, 18, 20];
