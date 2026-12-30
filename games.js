@@ -89,6 +89,36 @@ const GH_GRAPHICS = {
             <circle cx="38" cy="26" r="3.5" fill="#12100e" stroke="none"/>
             <path d="M28 38H36" stroke="#ffc2c2"/>
           </svg>`
+  },
+  // Jaws of the Lion characters
+  red_guard: {
+    bg: "#3b1a16", border: "#d9604a",
+    svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#ffc9b8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M32 8L52 15V31C52 43 43 51 32 57C21 51 12 43 12 31V15L32 8Z" fill="#6b2a20"/>
+            <circle cx="32" cy="31" r="8" fill="#d9604a"/>
+          </svg>`
+  },
+  hatchet: {
+    bg: "#1a2b38", border: "#5fa3c7",
+    svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#c8e9fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 54L40 14" stroke-width="4"/>
+            <path d="M36 12C46 10 54 18 54 30C46 30 38 28 31 24L36 12Z" fill="#2f5b75"/>
+          </svg>`
+  },
+  voidwarden: {
+    bg: "#251b38", border: "#9b7fd1",
+    svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#dccbff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="32" cy="32" r="21" fill="#3d2b5e"/>
+            <path d="M40 18C30 20 25 26 25 33C25 40 31 46 40 46C28 52 16 44 16 32C16 20 28 12 40 18Z" fill="#9b7fd1"/>
+          </svg>`
+  },
+  demolitionist: {
+    bg: "#38280f", border: "#dd9a3c",
+    svg: `<svg viewBox="0 0 64 64" fill="none" stroke="#ffe0ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="28" cy="38" r="17" fill="#5e431a"/>
+            <path d="M40 26L46 20C49 17 53 18 54 22"/>
+            <path d="M54 10V14M60 20H57M48 12L50 15" stroke="#ffb03b"/>
+          </svg>`
   }
 };
 
@@ -108,3 +138,29 @@ const GH_CONDITIONS = [
   "Poison", "Wound", "Stun", "Muddle", "Immobilize",
   "Disarm", "Regenerate", "Strengthen", "Invisible"
 ];
+
+// ---- GLOOMHAVEN: JAWS OF THE LION ----
+const JOTL_CLASSES = [
+  { key: "hero", label: "Generic Hero", img: "images/gloomhaven/gh-hero.jpeg" },
+  { key: "red_guard", label: "Red Guard (Valrath)", img: "images/jotl/jotl-red-guard.jpeg" },
+  { key: "hatchet", label: "Hatchet (Inox)", img: "images/jotl/jotl-hatchet.jpeg" },
+  { key: "voidwarden", label: "Voidwarden (Human)", img: "images/jotl/jotl-voidwarden.jpeg" },
+  { key: "demolitionist", label: "Demolitionist (Quatryl)", img: "images/jotl/jotl-demolitionist.jpeg" },
+  { key: "monster", label: "Monster / Enemy", img: "images/gloomhaven/gh-monster.jpeg" }
+];
+// Same as Gloomhaven 2e, but without Regenerate
+const JOTL_CONDITIONS = GH_CONDITIONS.filter(c => c !== "Regenerate");
+
+// ---- GAME LIST ----
+// Keys are stored as game_type in saved sessions, so don't rename them.
+const GAMES = {
+  karak: { label: "Karak", short: "Karak", panel: "panel-karak" },
+  gloomhaven_2e: {
+    label: "Gloomhaven 2e", short: "GH2e", panel: "panel-gloomhaven",
+    classes: GH_CLASSES, conditions: GH_CONDITIONS
+  },
+  gloomhaven_jotl: {
+    label: "Gloomhaven: Jaws of the Lion", short: "JotL", panel: "panel-gloomhaven",
+    classes: JOTL_CLASSES, conditions: JOTL_CONDITIONS
+  }
+};

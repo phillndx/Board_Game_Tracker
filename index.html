@@ -507,7 +507,7 @@
     <!-- Empty Room Notice -->
     <div id="emptyRoomNotice" class="room-gate-notice hidden">
       <h2>No Session Yet</h2>
-      <p>This room doesn't have a game set up yet. Click <strong>+ New Session</strong> above, choose <strong>Karak</strong> or <strong>Gloomhaven 2e</strong>, and then share your room or player link.</p>
+      <p>This room doesn't have a game set up yet. Click <strong>+ New Session</strong> above, choose a game, and then share your room or player link.</p>
     </div>
 
     <!-- Game Area (locked to the session's selected game) -->
@@ -539,10 +539,21 @@
         <div id="karakPlayers" class="grid-2"></div>
       </section>
 
-      <!-- GLOOMHAVEN 2E PANEL -->
-      <section id="panel-gloomhaven_2e" class="panel">
+      <!-- GLOOMHAVEN PANEL (shared by Gloomhaven 2e and Jaws of the Lion) -->
+      <section id="panel-gloomhaven" class="panel">
         <div class="card">
-          <details class="reminder">
+          <details class="reminder" data-gh-reminder="gloomhaven_jotl">
+            <summary>Quick Turn Sequence Reminder</summary>
+            <ul>
+              <li><strong>1. Choose Cards:</strong> Everyone secretly picks 2 cards, with one as the leading card for <strong>initiative</strong>, or declares a Long Rest (initiative 99). Reveal together, reveal monster ability cards, then act from lowest initiative to highest.</li>
+              <li><strong>2. Play Your 2 Cards:</strong> Use the <strong>top</strong> of one card and the <strong>bottom</strong> of the other, in either order. Any top can be a basic <em>Attack 2</em>, and any bottom a basic <em>Move 2</em>.</li>
+              <li><strong>3. Resolve Attacks:</strong> Flip an attack modifier card for every target you attack.</li>
+              <li><strong>4. End Your Turn:</strong> Loot anything in your hex. Used cards go to your discard pile, or your <strong>lost pile</strong> if you used an action with the lost icon.</li>
+              <li><strong>5. End the Round:</strong> Strong elements become waning, and waning become inert (<strong>Next Round</strong> does this for you). You may <strong>Short Rest</strong>: lose 1 random discarded card and take the rest back.</li>
+              <li><strong>Long Rest:</strong> On your turn, lose 1 discarded card of your choice, take the rest back, heal <strong>2 HP</strong>, and refresh your spent items.</li>
+            </ul>
+          </details>
+          <details class="reminder" data-gh-reminder="gloomhaven_2e">
             <summary>Quick Turn Sequence Reminder</summary>
             <ul>
               <li><strong>1. Play Your 2 Cards (Top + Bottom):</strong> Resolve the <strong>Top</strong> action of one card and the <strong>Bottom</strong> action of the other, in either order. (You may skip any individual ability on a half, or replace a half with a basic <em>Attack 2</em> top or <em>Move 2</em> bottom.)</li>
@@ -592,10 +603,8 @@
       <h2>New Game Session</h2>
       <div class="field">
         <label for="nsGame">Choose Game (locked to this session)</label>
-        <select id="nsGame">
-          <option value="karak">Karak</option>
-          <option value="gloomhaven_2e">Gloomhaven 2e</option>
-        </select>
+        <select id="nsGame"></select>
+
       </div>
       <div class="field">
         <label for="nsRoom">Room Code (required)</label>
@@ -620,7 +629,7 @@
     </div>
   </div>
 
-  <script src="games.js"></script>
+  <script src="games.js?v=2"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -651,8 +660,9 @@
     function getGhAvatarHtml(ent) {
       const kind = detectGhKind(ent);
       const portraitKey = ent.portrait || kind;
-      const clsObj = GH_CLASSES.find(c => c.key === portraitKey) || GH_CLASSES[0];
-      const g = GH_GRAPHICS[kind];
+      const classes = GAMES[ghGameKey()].classes;
+      const clsObj = classes.find(c => c.key === portraitKey) || classes[0];
+      const g = GH_GRAPHICS[portraitKey] || GH_GRAPHICS[kind];
       return `
         <div class="karak-portrait-wrap clickable" data-toggle-kind="1" title="Click to toggle Hero / Monster">
           <img src="${clsObj.img}" alt="${escapeHtml(clsObj.label)}"
@@ -687,6 +697,24 @@
       };
     }
 
+    function defaultJotlState() {
+      return {
+        ...defaultGhState(),
+        entities: [
+          { name: "Hero 1", kind: "hero", portrait: "red_guard", init: 25, hp: 10, maxHp: 10, conditions: [] },
+          { name: "Hero 2", kind: "hero", portrait: "hatchet", init: 30, hp: 8, maxHp: 8, conditions: [] },
+          { name: "Monster A", kind: "monster", portrait: "monster", init: 50, hp: 6, maxHp: 6, conditions: [] }
+        ]
+      };
+    }
+
+    // Starting state for each game key in GAMES (games.js)
+    const DEFAULT_STATES = {
+      karak: defaultKarakState,
+      gloomhaven_2e: defaultGhState,
+      gloomhaven_jotl: defaultJotlState
+    };
+
     let sessions = [];
     let currentSessionId = null;
     let activeGame = "karak";
@@ -694,9 +722,19 @@
     let activePlayerFilter = ALL_PLAYERS;
     let state = {
       karak: defaultKarakState(),
-      gloomhaven_2e: defaultGhState()
+      gloomhaven_2e: defaultGhState(),
+      gloomhaven_jotl: defaultJotlState()
     };
     let saveTimer = null;
+
+    // The Gloomhaven-style game the shared panel is showing
+    function ghGameKey() {
+      return GAMES[activeGame].panel === "panel-gloomhaven" ? activeGame : "gloomhaven_2e";
+    }
+
+    function ghState() {
+      return state[ghGameKey()];
+    }
 
     function normalizeRoom(val) {
       return (val || "").trim().toUpperCase();
@@ -728,21 +766,25 @@
 
       const badge = document.getElementById("activeGameBadge");
       if (hasSession) {
-        badge.textContent = activeGame === "gloomhaven_2e" ? "Gloomhaven 2e" : "Karak";
+        badge.textContent = GAMES[activeGame].label;
         badge.classList.remove("hidden");
       } else {
         badge.classList.add("hidden");
       }
 
-      document.getElementById("panel-karak").classList.toggle("active", hasSession && activeGame === "karak");
-      document.getElementById("panel-gloomhaven_2e").classList.toggle("active", hasSession && activeGame === "gloomhaven_2e");
+      document.querySelectorAll("#gameArea .panel").forEach(p => {
+        p.classList.toggle("active", hasSession && p.id === GAMES[activeGame].panel);
+      });
+      document.querySelectorAll("[data-gh-reminder]").forEach(r => {
+        r.classList.toggle("hidden", r.dataset.ghReminder !== ghGameKey());
+      });
     }
 
     function syncPlayerDropdown() {
       const sel = document.getElementById("playerViewSelect");
-      const list = activeGame === "gloomhaven_2e"
-        ? (state.gloomhaven_2e.entities || []).map(e => e.name).filter(Boolean)
-        : (state.karak.players || []).map(p => p.name).filter(Boolean);
+      const list = activeGame === "karak"
+        ? (state.karak.players || []).map(p => p.name).filter(Boolean)
+        : (ghState().entities || []).map(e => e.name).filter(Boolean);
 
       const uniqueNames = [...new Set(list)];
       sel.innerHTML = `<option value="${ALL_PLAYERS}">All Players (Host)</option>`;
@@ -792,9 +834,9 @@
         const raw = localStorage.getItem(LOCAL_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (parsed.state) state = parsed.state;
+        if (parsed.state) state = { ...state, ...parsed.state };
         if (parsed.currentSessionId) currentSessionId = parsed.currentSessionId;
-        if (parsed.activeGame) activeGame = parsed.activeGame;
+        if (GAMES[parsed.activeGame]) activeGame = parsed.activeGame;
         if (typeof parsed.activeRoomCode === "string") activeRoomCode = normalizeRoom(parsed.activeRoomCode);
         if (typeof parsed.activePlayerFilter === "string") activePlayerFilter = parsed.activePlayerFilter;
       } catch (e) {}
@@ -880,7 +922,7 @@
     function loadSessionIntoUI(session) {
       if (!session) return;
       currentSessionId = session.id;
-      activeGame = session.game_type === "gloomhaven_2e" ? "gloomhaven_2e" : "karak";
+      activeGame = GAMES[session.game_type] ? session.game_type : "karak";
       if (session.state_json) {
         state[activeGame] = session.state_json;
       }
@@ -907,7 +949,7 @@
           const opt = document.createElement("option");
           opt.value = s.id;
           const date = s.updated_at ? new Date(s.updated_at).toLocaleDateString() : "";
-          const gameLabel = s.game_type === "gloomhaven_2e" ? "GH2e" : "Karak";
+          const gameLabel = (GAMES[s.game_type] || GAMES.karak).short;
           const grp = s.group_name ? ` · ${s.group_name}` : "";
           opt.textContent = `${s.session_name} (${gameLabel}${grp}) — ${date}`;
           og.appendChild(opt);
@@ -940,7 +982,7 @@
       archBtn.disabled = false;
       archBtn.textContent = s.status === "archived" ? "Restore" : "Archive";
       const updated = s.updated_at ? new Date(s.updated_at).toLocaleString() : "—";
-      const gameLabel = activeGame === "gloomhaven_2e" ? "Gloomhaven 2e" : "Karak";
+      const gameLabel = GAMES[activeGame].label;
       meta.innerHTML = `
         <span><strong>Game:</strong> ${gameLabel}</span>
         <span><strong>Room:</strong> ${escapeHtml(s.room_code || "—")}</span>
@@ -1210,9 +1252,9 @@
       renderKarak(); scheduleSave();
     });
 
-    // ---- GLOOMHAVEN 2E RENDER ----
+    // ---- GLOOMHAVEN RENDER (2e and Jaws of the Lion) ----
     function renderGh() {
-      const gh = state.gloomhaven_2e;
+      const gh = ghState();
       const host = isHostView();
       document.getElementById("ghRound").textContent = gh.round || 1;
 
@@ -1245,12 +1287,12 @@
         card.className = `card entity-card ${idx === gh.turnIndex ? "active-turn" : ""}`;
         const pct = ent.maxHp > 0 ? Math.max(0, Math.min(100, (ent.hp / ent.maxHp) * 100)) : 0;
 
-        const condHtml = GH_CONDITIONS.map(c => {
+        const condHtml = GAMES[ghGameKey()].conditions.map(c => {
           const on = (ent.conditions || []).includes(c);
           return `<button class="cond-pill ${on ? "on" : ""}" data-cond="${c}">${c}</button>`;
         }).join("");
 
-        const classOpts = GH_CLASSES.map(c =>
+        const classOpts = GAMES[ghGameKey()].classes.map(c =>
           `<option value="${c.key}" ${(ent.portrait || detectGhKind(ent)) === c.key ? "selected" : ""}>${c.label}</option>`
         ).join("");
 
@@ -1347,7 +1389,7 @@
     }
 
     document.getElementById("ghNextRound").addEventListener("click", () => {
-      const gh = state.gloomhaven_2e;
+      const gh = ghState();
       gh.round = (gh.round || 1) + 1;
       gh.turnIndex = 0;
       GH_ELEMENTS.forEach(el => {
@@ -1358,13 +1400,13 @@
     });
 
     document.getElementById("ghPrevRound").addEventListener("click", () => {
-      state.gloomhaven_2e.round = Math.max(1, (state.gloomhaven_2e.round || 1) - 1);
+      ghState().round = Math.max(1, (ghState().round || 1) - 1);
       renderGh(); scheduleSave();
     });
 
     document.getElementById("ghAddEntityBtn").addEventListener("click", () => {
-      state.gloomhaven_2e.entities.push({
-        name: `Unit ${state.gloomhaven_2e.entities.length + 1}`,
+      ghState().entities.push({
+        name: `Unit ${ghState().entities.length + 1}`,
         kind: "hero",
         portrait: "hero",
         init: 50, hp: 8, maxHp: 8, conditions: []
@@ -1375,27 +1417,27 @@
     });
 
     document.getElementById("ghSortBtn").addEventListener("click", () => {
-      state.gloomhaven_2e.entities.sort((a, b) => (a.init || 0) - (b.init || 0));
-      state.gloomhaven_2e.turnIndex = 0;
+      ghState().entities.sort((a, b) => (a.init || 0) - (b.init || 0));
+      ghState().turnIndex = 0;
       renderGh(); scheduleSave();
     });
 
     document.getElementById("ghPrevTurnBtn").addEventListener("click", () => {
-      const len = state.gloomhaven_2e.entities.length;
+      const len = ghState().entities.length;
       if (!len) return;
-      state.gloomhaven_2e.turnIndex = (state.gloomhaven_2e.turnIndex - 1 + len) % len;
+      ghState().turnIndex = (ghState().turnIndex - 1 + len) % len;
       renderGh(); scheduleSave();
     });
 
     document.getElementById("ghNextTurnBtn").addEventListener("click", () => {
-      const len = state.gloomhaven_2e.entities.length;
+      const len = ghState().entities.length;
       if (!len) return;
-      state.gloomhaven_2e.turnIndex = (state.gloomhaven_2e.turnIndex + 1) % len;
+      ghState().turnIndex = (ghState().turnIndex + 1) % len;
       renderGh(); scheduleSave();
     });
 
     document.getElementById("ghNotes").addEventListener("input", e => {
-      state.gloomhaven_2e.notes = e.target.value;
+      ghState().notes = e.target.value;
       scheduleSave();
     });
 
@@ -1426,6 +1468,8 @@
 
     // Modal
     const modal = document.getElementById("newSessionModal");
+    document.getElementById("nsGame").innerHTML = Object.entries(GAMES)
+      .map(([key, g]) => `<option value="${key}">${g.label}</option>`).join("");
     document.getElementById("newSessionBtn").addEventListener("click", () => {
       if (!activeRoomCode) return;
       document.getElementById("nsGame").value = activeGame;
@@ -1446,7 +1490,7 @@
       const session_name = document.getElementById("nsName").value.trim() || "Untitled Session";
       const group_name = document.getElementById("nsGroup").value.trim();
       const location = document.getElementById("nsLocation").value.trim();
-      const initial = game_type === "gloomhaven_2e" ? defaultGhState() : defaultKarakState();
+      const initial = DEFAULT_STATES[game_type]();
 
       setSyncStatus("Creating…", "saving");
       const { data, error } = await sb
