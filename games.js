@@ -232,6 +232,74 @@ function arkhamLimits(players) {
   return { monsters: n + 3, outskirts: 8 - n, gates: 9 - Math.ceil(n / 2) };
 }
 
+// ---- D&D: DRAGONS OF STORMWRECK ISLE ----
+// hp: max HP at levels 1-3, using average rolls when leveling up.
+// resources: max is per level; dots are tapped on and off, a pool is a number.
+// reset: "short" comes back on a short or long rest, "long" only on a long rest.
+const FULL_CASTER_SLOTS = [
+  { key: "slot1", label: "1st-Level Slots", max: [2, 3, 4], reset: "long" },
+  { key: "slot2", label: "2nd-Level Slots", max: [0, 0, 2], reset: "long" }
+];
+const STORM_HEROES = [
+  { key: "cleric", name: "Hill Dwarf Cleric", hp: [11, 19, 27], ac: 18, speed: 25, die: "d8",
+    resources: [...FULL_CASTER_SLOTS, { key: "channel", label: "Channel Divinity", max: [0, 1, 1], reset: "short" }],
+    abilities: [
+      [1, "Cure Wounds (action, touch): heal 1d8 + your Wisdom modifier."],
+      [1, "Healing Word (bonus action, 60 ft): heal 1d4 + your Wisdom modifier."],
+      [1, "Guiding Bolt (action, 120 ft): spell attack for 4d6 radiant. The next attack against the target has advantage."],
+      [1, "Dwarf: resistance to poison damage and advantage on saves against poison. Heavy armor doesn't slow you down."],
+      [2, "Channel Divinity, Turn Undead (action): undead within 30 ft that fail a Wisdom save must flee from you for 1 minute."]
+    ] },
+  { key: "fighter", name: "Wood Elf Fighter", hp: [12, 20, 28], ac: 14, speed: 35, die: "d10",
+    resources: [
+      { key: "secondWind", label: "Second Wind", max: [1, 1, 1], reset: "short" },
+      { key: "actionSurge", label: "Action Surge", max: [0, 1, 1], reset: "short" }
+    ],
+    abilities: [
+      [1, "Second Wind (bonus action): heal 1d10 + your level."],
+      [1, "Archery: +2 to hit with ranged weapons."],
+      [1, "Elf: advantage on saves against being charmed, and magic can't put you to sleep."],
+      [2, "Action Surge: take one extra action on your turn."]
+    ] },
+  { key: "paladin", name: "Human Paladin", hp: [12, 20, 28], ac: 18, speed: 30, die: "d10",
+    resources: [
+      { key: "slot1", label: "1st-Level Slots", max: [0, 2, 3], reset: "long" },
+      { key: "layOnHands", label: "Lay on Hands", max: [5, 10, 15], reset: "long", pool: true },
+      { key: "channel", label: "Channel Divinity", max: [0, 0, 1], reset: "short" }
+    ],
+    abilities: [
+      [1, "Lay on Hands (action, touch): heal any amount from your pool, or spend 5 points to cure one disease or poison."],
+      [1, "Divine Sense (action): sense celestials, fiends and undead within 60 ft."],
+      [2, "Divine Smite: when you hit in melee, spend a spell slot for +2d8 radiant damage (+3d8 against undead or fiends)."],
+      [3, "Channel Divinity: use it if your sheet includes a Sacred Oath."]
+    ] },
+  { key: "rogue", name: "Lightfoot Halfling Rogue", hp: [9, 15, 21], ac: 14, speed: 25, die: "d8",
+    resources: [],
+    abilities: [
+      [1, "Sneak Attack: once per turn, +1d6 damage (+2d6 at level 3) with a finesse or ranged weapon if you have advantage, or if an ally is within 5 ft of the target and you don't have disadvantage."],
+      [1, "Lucky: when you roll a 1 on an attack, check or save, reroll it and use the new roll."],
+      [2, "Cunning Action (bonus action): Dash, Disengage or Hide."]
+    ] },
+  { key: "wizard", name: "High Elf Wizard", hp: [8, 14, 20], ac: 12, speed: 30, die: "d6",
+    resources: [...FULL_CASTER_SLOTS, { key: "arcaneRecovery", label: "Arcane Recovery", max: [1, 1, 1], reset: "long" }],
+    abilities: [
+      [1, "Magic Missile (action, 120 ft): 3 darts that always hit, 1d4 + 1 force each."],
+      [1, "Sleep (action, 90 ft): roll 5d8. Creatures with the lowest HP fall asleep first, up to that total."],
+      [1, "Shield (reaction): +5 AC until your next turn, including against the attack that triggered it. Blocks Magic Missile."],
+      [1, "Arcane Recovery: once per day after a short rest, recover spell slots adding up to half your level (rounded up)."],
+      [1, "Elf: advantage on saves against being charmed, and magic can't put you to sleep."]
+    ] }
+];
+const STORM_MAX_LEVEL = 3;
+const STORM_MAX_HEROES = 8;
+const STORM_PLACES = ["Dragon's Rest", "Seagrow Caves", "Cursed Shipwreck", "Clifftop Observatory"];
+// [AC, HP] filled in when one of these names is picked; both can be changed
+const STORM_MONSTERS = {
+  "Zombie": [8, 22], "Kobold": [12, 5], "Winged Kobold": [13, 7], "Stirge": [14, 2],
+  "Ghoul": [12, 22], "Harpy": [11, 38], "Myconid Sprout": [10, 7], "Myconid Adult": [12, 22],
+  "Sparkrender": [17, 52]
+};
+
 // ---- GAME LIST ----
 // Keys are stored as game_type in saved sessions, so don't rename them.
 const GAMES = {
@@ -244,5 +312,6 @@ const GAMES = {
     label: "Gloomhaven: Jaws of the Lion", short: "JotL", panel: "panel-gloomhaven",
     classes: JOTL_CLASSES, conditions: JOTL_CONDITIONS
   },
-  arkham_2e: { label: "Arkham Horror 2e", short: "AH2e", panel: "panel-arkham" }
+  arkham_2e: { label: "Arkham Horror 2e", short: "AH2e", panel: "panel-arkham" },
+  stormwreck_isle: { label: "D&D: Dragons of Stormwreck Isle", short: "D&D", panel: "panel-stormwreck" }
 };

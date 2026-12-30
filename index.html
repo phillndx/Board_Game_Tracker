@@ -452,6 +452,31 @@
     .ark-stops button { padding: 5px 2px; font-size: 0.82rem; }
     .ark-stops button.on { border-color: var(--gold); color: var(--gold); font-weight: 700; }
 
+    /* D&D: Dragons of Stormwreck Isle */
+    .turn-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .turn-list span {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 0.85rem;
+    }
+    .turn-list span.on { border-color: var(--gold); color: var(--gold); font-weight: 700; }
+    .turn-list span.down { opacity: 0.5; text-decoration: line-through; }
+    .dots { display: flex; gap: 5px; }
+    .dots button {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 50%;
+      background: transparent;
+      border: 2px solid var(--gold-dim);
+    }
+    .dots button.full { background: var(--gold); }
+    .dots.good button.full { background: var(--ok); border-color: var(--ok); }
+    .dots.bad button.full { background: var(--danger); border-color: var(--danger); }
+    .storm-num { width: 62px; padding: 4px 6px; text-align: center; }
+
     /* Modal */
     .modal-backdrop {
       position: fixed;
@@ -660,6 +685,61 @@
           </div>
         </div>
         <div id="arkPlayers" class="grid-2"></div>
+      </section>
+
+      <!-- D&D: DRAGONS OF STORMWRECK ISLE PANEL -->
+      <section id="panel-stormwreck" class="panel">
+        <div class="card">
+          <details class="reminder">
+            <summary>On Your Turn</summary>
+            <ul>
+              <li><strong>Move:</strong> Up to your Speed. You can split it before and after your action.</li>
+              <li><strong>1 Action:</strong> Attack, Cast a Spell, Dash, Disengage, Dodge, Help, Hide, Ready, Search or Use an Object.</li>
+              <li><strong>1 Bonus Action:</strong> Only if a feature or spell gives you one, like Healing Word or a Rogue's Cunning Action. If you cast a spell with it, your action can only cast a cantrip.</li>
+              <li><strong>1 Reaction:</strong> Once per round, usually off your turn, like an opportunity attack or the Shield spell.</li>
+              <li><strong>At 0 HP:</strong> Roll a d20 at the start of your turn. 10 or more is a success. A 1 counts as two failures, and a 20 puts you back up with 1 HP.</li>
+            </ul>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Round <span id="stormRound">1</span></h2>
+            <div id="stormTurnControls" style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="stormSortBtn" class="btn-sm" title="Highest initiative first">Sort</button>
+              <button id="stormPrevBtn" class="btn-sm">&larr; Prev</button>
+              <button id="stormNextBtn" class="btn-sm btn-gold">Next Turn &rarr;</button>
+              <button id="stormEndBtn" class="btn-sm" title="Remove all monsters and go back to round 1">End Combat</button>
+            </div>
+          </div>
+          <div id="stormOrder" class="turn-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Party</h2>
+            <div id="stormRestControls" style="display:flex; gap:8px;">
+              <button id="stormShortBtn" class="btn-sm">Short Rest</button>
+              <button id="stormLongBtn" class="btn-sm">Long Rest</button>
+            </div>
+          </div>
+          <div class="field"><label for="stormPlace">Where the party is</label>
+            <input id="stormPlace" type="text" list="stormPlaces" placeholder="e.g. Dragon's Rest" />
+            <datalist id="stormPlaces"></datalist>
+          </div>
+          <div class="field" style="margin-bottom:0;"><label for="stormNotes">Quest Log</label>
+            <textarea id="stormNotes" placeholder="Quests, people you've met, and shared loot"></textarea>
+          </div>
+        </div>
+
+        <div class="card-header">
+          <h2 id="stormHeading">Heroes &amp; Monsters</h2>
+          <div id="stormHostControls" style="display:flex; gap:8px;">
+            <button id="stormAddHeroBtn" class="btn-sm">+ Add Hero</button>
+            <button id="stormAddMonsterBtn" class="btn-sm">+ Add Monsters</button>
+          </div>
+        </div>
+        <div id="stormCards" class="grid-2"></div>
       </section>    </div>
   </div>
 
@@ -699,10 +779,11 @@
   <!-- Monster Group Modal -->
   <div id="monsterGroupModal" class="modal-backdrop">
     <div class="modal">
-      <h2>Add Monster Group</h2>
+      <h2>Add Monsters</h2>
       <div class="field">
         <label for="mgName">Monster Name</label>
         <input id="mgName" type="text" placeholder="e.g. Guard" />
+        <datalist id="mgNames"></datalist>
       </div>
       <div class="field">
         <label for="mgCount">How Many (1-10)</label>
@@ -712,9 +793,13 @@
         <label for="mgHp">HP Each</label>
         <input id="mgHp" type="number" min="1" />
       </div>
+      <div id="mgAcField" class="field hidden">
+        <label for="mgAc">Armor Class</label>
+        <input id="mgAc" type="number" min="1" />
+      </div>
       <div class="field">
         <label for="mgInit">Initiative (shared by the group)</label>
-        <input id="mgInit" type="number" min="0" max="99" />
+        <input id="mgInit" type="number" max="99" />
       </div>
       <div class="modal-actions">
         <button id="mgCancel">Cancel</button>
@@ -755,8 +840,8 @@
     </div>
   </div>
 
-  <script src="games.js?v=5"></script>
-  <script src="sync.js?v=2"></script>
+  <script src="games.js?v=6"></script>
+  <script src="sync.js?v=3"></script>
   <script>
     // ---- SUPABASE CONFIG ----
     const SUPABASE_URL = "https://atnvxrobewwoelasmsuq.supabase.co";
@@ -903,12 +988,33 @@
       };
     }
 
+    function newStormHero(name, key, level = 1) {
+      const hero = STORM_HEROES.find(h => h.key === key) || STORM_HEROES[0];
+      return {
+        name, kind: "hero", hero: hero.key, level,
+        hp: hero.hp[level - 1], maxHp: hero.hp[level - 1], tempHp: 0,
+        ac: hero.ac, speed: hero.speed, init: 0,
+        deathOk: 0, deathFail: 0, used: {}, gold: 0, notes: ""
+      };
+    }
+
+    function defaultStormState() {
+      return {
+        round: 1, turnIndex: 0, place: STORM_PLACES[0], notes: "",
+        entities: [
+          newStormHero("Player 1", STORM_HEROES[0].key),
+          newStormHero("Player 2", STORM_HEROES[1].key)
+        ]
+      };
+    }
+
     // Starting state for each game key in GAMES (games.js)
     const DEFAULT_STATES = {
       karak: defaultKarakState,
       gloomhaven_2e: defaultGhState,
       gloomhaven_jotl: defaultJotlState,
-      arkham_2e: defaultArkhamState
+      arkham_2e: defaultArkhamState,
+      stormwreck_isle: defaultStormState
     };
 
     let sessions = [];
@@ -920,7 +1026,8 @@
       karak: defaultKarakState(),
       gloomhaven_2e: defaultGhState(),
       gloomhaven_jotl: defaultJotlState(),
-      arkham_2e: defaultArkhamState()
+      arkham_2e: defaultArkhamState(),
+      stormwreck_isle: defaultStormState()
     };
     let isHost = false; // signed in with the host account (the database enforces this too)
     let activePlayerId = null; // follows the viewed player if the host renames them
@@ -987,9 +1094,8 @@
 
     // The players in the current game, without monsters
     function currentPlayers() {
-      return GAMES[activeGame].panel !== "panel-gloomhaven"
-        ? state[activeGame].players || []
-        : (ghState().entities || []).filter(e => !e.group && detectGhKind(e) === "hero");
+      const s = state[activeGame];
+      return s.players || (s.entities || []).filter(e => !e.group && detectGhKind(e) === "hero");
     }
 
     function syncPlayerDropdown() {
@@ -1037,6 +1143,10 @@
       document.getElementById("karakHostControls").classList.toggle("hidden", !host);
       document.getElementById("ghHostControls").classList.toggle("hidden", !host);
       document.getElementById("arkHostControls").classList.toggle("hidden", !host);
+      ["stormHostControls", "stormTurnControls", "stormRestControls"].forEach(id =>
+        document.getElementById(id).classList.toggle("hidden", !host));
+      ["stormPlace", "stormNotes"].forEach(id => { document.getElementById(id).readOnly = !isHost; });
+      document.getElementById("stormHeading").textContent = host ? "Heroes & Monsters" : mineTitle("Your Character");
       document.getElementById("arkHeading").textContent = host ? "Investigators" : mineTitle("Your Investigator");
       document.getElementById("archiveBtn").classList.toggle("hidden", !host);
       document.getElementById("newSessionBtn").classList.toggle("hidden", !host);
@@ -1960,13 +2070,28 @@
 
     // ---- MONSTER GROUPS ----
     const groupModal = document.getElementById("monsterGroupModal");
-    document.getElementById("ghAddGroupBtn").addEventListener("click", () => {
-      document.getElementById("mgName").value = "";
-      document.getElementById("mgCount").value = 4;
+    function openMonsterModal() {
+      const dnd = activeGame === "stormwreck_isle";
+      const nameInput = document.getElementById("mgName");
+      nameInput.value = "";
+      nameInput.placeholder = dnd ? "e.g. Zombie" : "e.g. Guard";
+      document.getElementById("mgNames").innerHTML = Object.keys(STORM_MONSTERS).map(n => `<option value="${n}">`).join("");
+      if (dnd) nameInput.setAttribute("list", "mgNames");
+      else nameInput.removeAttribute("list");
+      document.getElementById("mgAcField").classList.toggle("hidden", !dnd);
+      document.getElementById("mgCount").value = dnd ? 1 : 4;
       document.getElementById("mgHp").value = 6;
-      document.getElementById("mgInit").value = 50;
+      document.getElementById("mgAc").value = 10;
+      document.getElementById("mgInit").value = dnd ? 10 : 50;
       groupModal.classList.add("open");
-      document.getElementById("mgName").focus();
+      nameInput.focus();
+    }
+    document.getElementById("ghAddGroupBtn").addEventListener("click", openMonsterModal);
+    document.getElementById("mgName").addEventListener("input", e => {
+      const known = activeGame === "stormwreck_isle" && Object.keys(STORM_MONSTERS)
+        .find(n => n.toLowerCase() === e.target.value.trim().toLowerCase());
+      if (!known) return;
+      [document.getElementById("mgAc").value, document.getElementById("mgHp").value] = STORM_MONSTERS[known];
     });
     document.getElementById("mgCancel").addEventListener("click", () => groupModal.classList.remove("open"));
     document.getElementById("mgAdd").addEventListener("click", () => {
@@ -1979,9 +2104,11 @@
         Math.min(max, Math.max(min, Math.round(Number(document.getElementById(id).value)) || min));
       const count = readInt("mgCount", 1, 10);
       const hp = readInt("mgHp", 1, 999);
-      const init = readInt("mgInit", 0, 99);
+      const dnd = activeGame === "stormwreck_isle";
+      const init = clampNum(document.getElementById("mgInit").value, dnd ? -10 : 0, 99);
+      const extra = dnd ? { ac: readInt("mgAc", 1, 99), tempHp: 0 } : { portrait: "monster", conditions: [] };
 
-      const gh = ghState();
+      const gh = state[activeGame];
       const group = name.toLowerCase();
       const members = gh.entities.filter(e => e.group === group);
       members.forEach(e => { e.init = init; });
@@ -1990,14 +2117,14 @@
       const at = members.length ? gh.entities.indexOf(members[members.length - 1]) + 1 : gh.entities.length;
       const added = Array.from({ length: count }, (_, i) => ({
         name: `${name} ${lastNum + i + 1}`,
-        kind: "monster", portrait: "monster", group,
-        init, hp, maxHp: hp, conditions: []
+        kind: "monster", group,
+        init, hp, maxHp: hp, ...extra
       }));
       if (gh.entities.length && at <= gh.turnIndex) gh.turnIndex += count;
       gh.entities.splice(at, 0, ...added);
       groupModal.classList.remove("open");
       syncPlayerDropdown();
-      renderGh();
+      renderAll();
       scheduleSave();
     });
 
@@ -2270,6 +2397,317 @@
       scheduleSave();
     });
 
+    // ---- D&D: DRAGONS OF STORMWRECK ISLE RENDER ----
+    const stormOpenAbilities = new Set();
+    const stormHero = ent => STORM_HEROES.find(h => h.key === ent.hero) || STORM_HEROES[0];
+    const stormLevel = ent => clampNum(ent.level, 1, STORM_MAX_LEVEL);
+
+    // Everything on a hero's card that gets used up and comes back with rest
+    function stormResources(ent) {
+      const level = stormLevel(ent);
+      const hero = stormHero(ent);
+      return [
+        ...hero.resources.map(r => ({ ...r, max: r.max[level - 1] })).filter(r => r.max > 0),
+        { key: "hitDice", label: `Hit Dice (${hero.die})`, max: level, reset: "half" }
+      ];
+    }
+    const stormUsed = (ent, r) => clampNum((ent.used || {})[r.key], 0, r.max);
+
+    function stormDamage(ent, amount) {
+      const absorbed = Math.min(ent.tempHp || 0, amount);
+      ent.tempHp = (ent.tempHp || 0) - absorbed;
+      ent.hp = Math.max(0, ent.hp - (amount - absorbed));
+    }
+
+    function stormHeal(ent, amount) {
+      if (amount <= 0) return;
+      ent.hp = Math.min(ent.maxHp, ent.hp + amount);
+      ent.deathOk = 0;
+      ent.deathFail = 0;
+    }
+
+    function stormRest(long) {
+      state.stormwreck_isle.entities.filter(e => e.kind === "hero").forEach(ent => {
+        const used = { ...(ent.used || {}) };
+        stormResources(ent).forEach(r => {
+          const spent = stormUsed(ent, r);
+          if (r.reset === "half") used[r.key] = long ? Math.max(0, spent - Math.max(1, Math.floor(r.max / 2))) : spent;
+          else if (long || r.reset === "short") used[r.key] = 0;
+        });
+        ent.used = used;
+        if (long) {
+          stormHeal(ent, ent.maxHp);
+          ent.tempHp = 0;
+        }
+      });
+      renderStorm();
+      scheduleSave();
+    }
+
+    function renderStorm() {
+      const st = state.stormwreck_isle;
+      const host = isHostView();
+      const entities = st.entities;
+      if (st.turnIndex >= entities.length) st.turnIndex = 0;
+
+      document.getElementById("stormRound").textContent = st.round || 1;
+      document.getElementById("stormOrder").innerHTML = entities.map((e, i) =>
+        `<span class="${i === st.turnIndex ? "on" : ""} ${e.hp <= 0 && e.kind !== "hero" ? "down" : ""}">${escapeHtml(e.name)} (${e.init})</span>`).join("");
+      ["place", "notes"].forEach(key => {
+        const el = document.getElementById(key === "place" ? "stormPlace" : "stormNotes");
+        if (el.value !== (st[key] || "")) el.value = st[key] || "";
+      });
+      document.getElementById("stormAddHeroBtn").disabled =
+        entities.filter(e => e.kind === "hero").length >= STORM_MAX_HEROES;
+
+      const wrap = document.getElementById("stormCards");
+      wrap.innerHTML = "";
+      wrap.classList.toggle("single-view", !host);
+      entities.forEach((ent, idx) => {
+        if (!host && ent.name !== activePlayerFilter) return;
+        if (!isHost && ent.kind !== "hero") return;
+        wrap.appendChild(stormCard(ent, idx, host));
+      });
+    }
+
+    function stormCard(ent, idx, host) {
+      const st = state.stormwreck_isle;
+      const isHero = ent.kind === "hero";
+      const hero = stormHero(ent);
+      const level = stormLevel(ent);
+      const resources = isHero ? stormResources(ent) : [];
+      const pct = ent.maxHp > 0 ? Math.max(0, Math.min(100, (ent.hp / ent.maxHp) * 100)) : 0;
+      const down = ent.hp <= 0;
+      const badge = !down ? "" : !isHero ? "Defeated"
+        : ent.deathFail >= 3 ? "Dead" : ent.deathOk >= 3 ? "Stable at 0 HP" : "Unconscious: roll death saves";
+
+      const num = (key, label, value, extra = "") =>
+        `<label style="font-size:0.8rem; color:var(--muted);">${label}
+          <input type="number" class="storm-num" data-snum="${key}" value="${value}" ${extra} /></label>`;
+      const dots = (key, max, filled, label, cls = "") => `<div class="dots ${cls}">${Array.from({ length: max }, (_, i) =>
+        `<button class="${i < filled ? "full" : ""}" data-sdot="${key}" data-n="${i + 1}" aria-pressed="${i < filled}" aria-label="${label} ${i + 1}"></button>`).join("")}</div>`;
+      const initials = hero.name.split(" ").slice(-2).map(w => w[0]).join("");
+
+      const card = document.createElement("div");
+      card.className = `card entity-card ${idx === st.turnIndex ? "active-turn" : ""} ${down ? "unconscious" : ""}`;
+      card.innerHTML = `
+        <div class="hero-header-row">
+          ${isHero ? `<div class="karak-portrait-wrap" title="${hero.name}">
+            <img src="images/stormwreck/sw-${hero.key}.jpeg" alt="${hero.name}"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="karak-portrait-fallback" style="background:#1b2438; color:#a9c4f5; font-size:2.2rem; font-weight:700;">${initials}</div>
+          </div>` : ""}
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+              <input type="text" value="${escapeHtml(ent.name)}" data-sname aria-label="Name" style="font-weight:600; flex:1; min-width:90px;" ${host ? "" : "readonly"} />
+              ${host ? `<button class="btn-sm btn-danger" data-sremove title="Remove">&#10005;</button>` : ""}
+            </div>
+            ${isHero ? `<select data-shero aria-label="Character" style="width:100%; margin-bottom:6px;">${STORM_HEROES.map(h =>
+                `<option value="${h.key}" ${h === hero ? "selected" : ""}>${h.name}</option>`).join("")}</select>
+              <label style="font-size:0.8rem; color:var(--muted);">Level
+                <select data-slevel style="padding:4px 6px;">${[1, 2, 3].map(n =>
+                  `<option value="${n}" ${n === level ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
+          ${num("init", "Initiative", ent.init)}
+          ${num("ac", "AC", ent.ac)}
+          ${isHero ? `${num("speed", "Speed", ent.speed)}<span class="ark-note" style="margin:0;">Proficiency +2</span>` : ""}
+        </div>
+        ${badge ? `<div style="margin-bottom:6px;"><span class="badge badge-dead">${badge}</span></div>` : ""}
+        <div class="hp-bar-wrap"><div class="hp-bar ${pct <= 30 ? "low" : ""}" style="width:${pct}%"></div></div>
+        <div class="stat-row">
+          <span>HP</span>
+          <div class="stepper">
+            <button class="btn-sm" data-shp="-1" aria-label="Lose 1 HP">&minus;</button>
+            <span>${ent.hp} / ${ent.maxHp}</span>
+            <button class="btn-sm" data-shp="1" aria-label="Heal 1 HP">+</button>
+            <button class="btn-sm" data-smax="-1" title="Decrease max HP">M&minus;</button>
+            <button class="btn-sm" data-smax="1" title="Increase max HP">M+</button>
+          </div>
+        </div>
+        <div class="stat-row">
+          <span>Amount</span>
+          <div class="stepper">
+            <input type="number" min="0" class="storm-num" data-samount aria-label="Amount of damage or healing" />
+            <button class="btn-sm btn-danger" data-sapply="damage">Damage</button>
+            <button class="btn-sm" data-sapply="heal">Heal</button>
+          </div>
+        </div>
+        <div class="stat-row"><span>Temporary HP</span>
+          <input type="number" min="0" class="storm-num" data-snum="tempHp" value="${ent.tempHp || 0}" aria-label="Temporary HP" /></div>
+        ${isHero && down ? `
+          <div class="stat-row"><span>Death Saves: Success</span>${dots("deathOk", 3, ent.deathOk, "Success", "good")}</div>
+          <div class="stat-row"><span>Death Saves: Failure</span>${dots("deathFail", 3, ent.deathFail, "Failure", "bad")}</div>` : ""}
+        ${resources.map(r => {
+          const left = r.max - stormUsed(ent, r);
+          return `<div class="stat-row"><span>${r.label}</span>${r.pool
+            ? `<div class="stepper"><button class="btn-sm" data-spool="${r.key}" data-delta="-1" aria-label="Use 1 ${r.label}">&minus;</button>
+                <span>${left} / ${r.max}</span>
+                <button class="btn-sm" data-spool="${r.key}" data-delta="1" aria-label="Restore 1 ${r.label}">+</button></div>`
+            : dots(r.key, r.max, left, r.label)}</div>`;
+        }).join("")}
+        ${isHero ? `
+          <div class="stat-row"><span>Gold</span>
+            <input type="number" min="0" class="storm-num" data-snum="gold" value="${ent.gold || 0}" aria-label="Gold" /></div>
+          <textarea data-snotes maxlength="1500" aria-label="Inventory and notes" placeholder="Inventory and notes" style="min-height:60px; margin-top:8px;">${escapeHtml(ent.notes || "")}</textarea>
+          <details class="reminder" style="margin-top:10px;" ${stormOpenAbilities.has(hero.key) ? "open" : ""}>
+            <summary>Ability Guide</summary>
+            <ul>${hero.abilities.filter(([lvl]) => lvl <= level).map(([, text]) => `<li>${text}</li>`).join("")}</ul>
+          </details>` : ""}
+      `;
+
+      const find = sel => card.querySelector(sel);
+      const each = (sel, fn) => card.querySelectorAll(sel).forEach(el => fn(el));
+      const done = () => { renderStorm(); scheduleSave(); };
+
+      if (host) {
+        find("[data-sname]").addEventListener("input", e => {
+          ent.name = e.target.value;
+          syncPlayerDropdown();
+          scheduleSave();
+        });
+        find("[data-sremove]").addEventListener("click", () => {
+          if (isHero && !confirm(`Remove ${ent.name || "this hero"}?`)) return;
+          st.entities.splice(idx, 1);
+          if (idx < st.turnIndex) st.turnIndex--;
+          syncPlayerDropdown();
+          done();
+        });
+      }
+      find("[data-shero]")?.addEventListener("change", e => {
+        const fresh = { ...newStormHero(ent.name, ent.hero, level), id: ent.id, init: ent.init };
+        if (!sameState(ent, fresh) && !confirm("Switch character? This replaces the current HP, resources, gold and notes.")) {
+          e.target.value = hero.key;
+          return;
+        }
+        st.entities[idx] = { ...newStormHero(ent.name, e.target.value, level), id: ent.id, init: ent.init };
+        done();
+      });
+      find("[data-slevel]")?.addEventListener("change", e => {
+        const next = clampNum(e.target.value, 1, STORM_MAX_LEVEL);
+        const gain = hero.hp[next - 1] - hero.hp[level - 1]; // keeps max HP the player adjusted
+        ent.level = next;
+        ent.maxHp = Math.max(1, ent.maxHp + gain);
+        ent.hp = clampNum(ent.hp + gain, 0, ent.maxHp);
+        done();
+      });
+      each("[data-snum]", el => el.addEventListener("change", () => {
+        ent[el.dataset.snum] = clampNum(el.value, el.dataset.snum === "init" ? -10 : 0, 99999);
+        if (el.dataset.snum === "init" && ent.group) {
+          st.entities.forEach(o => { if (o.group === ent.group) o.init = ent.init; });
+        }
+        done();
+      }));
+      each("[data-shp]", el => el.addEventListener("click", () => {
+        if (Number(el.dataset.shp) < 0) stormDamage(ent, 1);
+        else stormHeal(ent, 1);
+        done();
+      }));
+      each("[data-smax]", el => el.addEventListener("click", () => {
+        ent.maxHp = Math.max(1, ent.maxHp + Number(el.dataset.smax));
+        ent.hp = Math.min(ent.hp, ent.maxHp);
+        done();
+      }));
+      each("[data-sapply]", el => el.addEventListener("click", () => {
+        const amount = clampNum(find("[data-samount]").value, 0, 999);
+        if (!amount) return find("[data-samount]").focus();
+        if (el.dataset.sapply === "damage") stormDamage(ent, amount);
+        else stormHeal(ent, amount);
+        done();
+      }));
+      each("[data-sdot]", el => el.addEventListener("click", () => {
+        const key = el.dataset.sdot;
+        const n = Number(el.dataset.n);
+        const r = resources.find(x => x.key === key);
+        const filled = r ? r.max - stormUsed(ent, r) : ent[key];
+        const next = n <= filled ? n - 1 : n; // tap a filled dot to clear it, an empty one to fill it
+        if (r) ent.used = { ...(ent.used || {}), [key]: r.max - next };
+        else ent[key] = next;
+        done();
+      }));
+      each("[data-spool]", el => el.addEventListener("click", () => {
+        const r = resources.find(x => x.key === el.dataset.spool);
+        ent.used = { ...(ent.used || {}), [r.key]: clampNum(stormUsed(ent, r) - Number(el.dataset.delta), 0, r.max) };
+        done();
+      }));
+      find("[data-snotes]")?.addEventListener("input", e => {
+        ent.notes = e.target.value;
+        scheduleSave();
+      });
+      find("details")?.addEventListener("toggle", e => {
+        if (e.target.open) stormOpenAbilities.add(hero.key);
+        else stormOpenAbilities.delete(hero.key);
+      });
+      return card;
+    }
+
+    document.getElementById("stormPlaces").innerHTML = STORM_PLACES.map(p => `<option value="${p}">`).join("");
+    [["stormPlace", "place"], ["stormNotes", "notes"]].forEach(([id, key]) =>
+      document.getElementById(id).addEventListener("input", e => {
+        if (!isHost) return;
+        state.stormwreck_isle[key] = e.target.value;
+        scheduleSave();
+      }));
+
+    document.getElementById("stormAddHeroBtn").addEventListener("click", () => {
+      const list = state.stormwreck_isle.entities;
+      const heroes = list.filter(e => e.kind === "hero");
+      if (heroes.length >= STORM_MAX_HEROES) return;
+      const free = STORM_HEROES.find(h => !heroes.some(e => e.hero === h.key)) || STORM_HEROES[0];
+      let n = heroes.length + 1;
+      while (list.some(e => e.name === `Player ${n}`)) n++;
+      // New heroes join at the party's level
+      const level = heroes.length ? stormLevel(heroes[0]) : 1;
+      list.push(newStormHero(`Player ${n}`, free.key, level));
+      syncPlayerDropdown();
+      renderStorm();
+      scheduleSave();
+    });
+    document.getElementById("stormAddMonsterBtn").addEventListener("click", openMonsterModal);
+
+    document.getElementById("stormSortBtn").addEventListener("click", () => {
+      const st = state.stormwreck_isle;
+      st.entities.sort((a, b) => (b.init || 0) - (a.init || 0));
+      st.turnIndex = 0;
+      renderStorm(); scheduleSave();
+    });
+    document.getElementById("stormNextBtn").addEventListener("click", () => {
+      const st = state.stormwreck_isle;
+      if (!st.entities.length) return;
+      st.turnIndex++;
+      if (st.turnIndex >= st.entities.length) {
+        st.turnIndex = 0;
+        st.round = (st.round || 1) + 1;
+      }
+      renderStorm(); scheduleSave();
+    });
+    document.getElementById("stormPrevBtn").addEventListener("click", () => {
+      const st = state.stormwreck_isle;
+      if (!st.entities.length || (st.turnIndex === 0 && (st.round || 1) <= 1)) return;
+      st.turnIndex--;
+      if (st.turnIndex < 0) {
+        st.turnIndex = st.entities.length - 1;
+        st.round--;
+      }
+      renderStorm(); scheduleSave();
+    });
+    document.getElementById("stormEndBtn").addEventListener("click", () => {
+      if (!confirm("End combat? This removes all monsters and goes back to round 1.")) return;
+      const st = state.stormwreck_isle;
+      st.entities = st.entities.filter(e => e.kind === "hero");
+      st.round = 1;
+      st.turnIndex = 0;
+      syncPlayerDropdown();
+      renderStorm(); scheduleSave();
+    });
+    document.getElementById("stormShortBtn").addEventListener("click", () => {
+      if (confirm("Short rest (at least 1 hour)?\n\nThis restores Second Wind, Action Surge and Channel Divinity. To heal, each player spends Hit Dice: roll the die, add your Constitution modifier, and use Heal on your card.")) stormRest(false);
+    });
+    document.getElementById("stormLongBtn").addEventListener("click", () => {
+      if (confirm("Long rest (at least 8 hours)?\n\nEvery hero gets back all HP, spell slots and abilities, plus up to half their Hit Dice. Temporary HP is cleared.")) stormRest(true);
+    });
+
     // ---- SESSION BAR EVENTS ----
     document.getElementById("sessionSelect").addEventListener("change", async e => {
       const id = e.target.value;
@@ -2358,6 +2796,7 @@
       renderKarak();
       renderGh();
       renderArkham();
+      renderStorm();
     }
 
     // ---- HOST SIGN IN ----

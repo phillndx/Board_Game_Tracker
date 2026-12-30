@@ -42,12 +42,17 @@ function addStateIds(s, makeId = i => `L${i}`) {
 // card, so nothing in it may reach the page as HTML.
 const NUMBER_KEYS = ["round", "turnIndex", "doom", "maxDoom", "terror", "monsters", "outskirts", "gates",
   "hp", "maxHp", "init", "level", "gold", "xp", "weapon", "keys", "treasure",
-  "sanity", "maxSanity", "stamina", "maxStamina", "money", "clues"];
+  "sanity", "maxSanity", "stamina", "maxStamina", "money", "clues",
+  "tempHp", "ac", "speed", "deathOk", "deathFail"];
 const LIST_KEYS = ["conditions", "status", "stops", "spells"];
 function cleanState(s) {
   const clean = obj => {
     NUMBER_KEYS.forEach(k => { if (k in obj && typeof obj[k] !== "number") obj[k] = Number(obj[k]) || 0; });
     LIST_KEYS.forEach(k => { if (k in obj && !Array.isArray(obj[k])) obj[k] = []; });
+    if ("used" in obj) {
+      if (!isPlainObject(obj.used)) obj.used = {};
+      Object.keys(obj.used).forEach(k => { obj.used[k] = Number(obj.used[k]) || 0; });
+    }
   };
   clean(s);
   stateLists(s).forEach(list => list.forEach(clean));
